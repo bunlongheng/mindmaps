@@ -80,6 +80,7 @@ test.describe('Diagram Canvas', () => {
   test('Tab key adds a child node', async ({ page }) => {
     const beforeCount = await page.locator('.diagram-canvas-root svg text').count()
     await page.keyboard.press('Tab')
+    await page.keyboard.press('Escape') // the new node opens for typing; leave it as is
     await page.waitForTimeout(800)
     const afterCount = await page.locator('.diagram-canvas-root svg text').count()
     expect(afterCount).toBeGreaterThan(beforeCount)
@@ -102,6 +103,7 @@ test.describe('Diagram Canvas', () => {
   test('Ctrl+Z undoes last action', async ({ page }) => {
     const beforeCount = await page.locator('.diagram-canvas-root svg text').count()
     await page.keyboard.press('Tab')
+    await page.keyboard.press('Escape') // the new node opens for typing; leave it as is
     await page.waitForTimeout(800)
     expect(await page.locator('.diagram-canvas-root svg text').count()).toBeGreaterThan(beforeCount)
     await page.keyboard.press('Meta+z')

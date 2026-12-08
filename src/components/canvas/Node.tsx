@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback, memo } from 'react'
+import { useRef, useState, useCallback, useEffect, useLayoutEffect, memo } from 'react'
 import type { MindmapNode } from '../../types'
 import { useMindmapStore } from '../../store/mindmapStore'
 import { NodeIcon, getLucideIcon } from './NodeIcon'
@@ -133,8 +133,9 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
   const col = paletteBase ?? (node.color.startsWith('#') ? vivify(node.color) : node.color)
   const showDecor = nodeCount <= DECOR_MAX_NODES && !prefersReducedMotion
   const rx = isRoot ? 4 : 3
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState('')
+  // A node added by Tab or Enter mounts already open for typing, so no key press can slip in first
+  const [editing, setEditing] = useState(() => !readOnly && useMindmapStore.getState().editRequest?.id === node.id)
+  const [draft, setDraft] = useState(() => editing ? node.title : '')
   const inputRef = useRef<HTMLInputElement>(null)
   const resizePreview = useMindmapStore(s => s.resizePreview)
   const diagramType = useMindmapStore(s => s.diagramType)
@@ -301,6 +302,31 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
     }
     return updates
   }
+
+  // Tab, Enter, F2 or a typed letter asked for this node to open for typing
+  const caretAtEnd = useRef(false)
+  useEffect(() => {
+    if (readOnly) return
+    const check = () => {
+      const st = useMindmapStore.getState()
+      if (st.editRequest?.id !== node.id) return
+      const seed = st.editRequest.seed
+      st.setEditRequest(null)
+      setDraft(seed ?? st.activeMindmap?.nodes.find(n => n.id === node.id)?.title ?? '')
+      caretAtEnd.current = !!seed
+      setEditing(true)
+    }
+    check()
+    return useMindmapStore.subscribe(check)
+  }, [node.id, readOnly])
+  // Focus as soon as the field is on screen: a seeded title keeps the caret after the typed letter
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (!editing || !el) return
+    el.focus()
+    if (caretAtEnd.current) el.setSelectionRange(el.value.length, el.value.length); else el.select()
+    caretAtEnd.current = false
+  }, [editing])
 
   function commitEdit() {
     setEditing(false)
@@ -682,6 +708,16 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
             onBlur={commitEdit}
             onKeyDown={e => {
               if (e.key === 'Enter') { e.preventDefault(); commitEdit() }
+              // Tab keeps the typing flow going: save, then add a child and type in it
+              if (e.key === 'Tab') {
+                e.preventDefault()
+                commitEdit()
+                const st = useMindmapStore.getState()
+                if (node.collapsed) st.updateNode(node.id, { collapsed: false })
+                const kid = st.addNode(node.id)
+                st.setSelectedNodeIds([kid.id])
+                st.setEditRequest({ id: kid.id })
+              }
               if (e.key === 'Escape') { setEditing(false); if (isRoot) useMindmapStore.getState().setRootDraft(null) }
               e.stopPropagation()
             }}

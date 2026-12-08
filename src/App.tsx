@@ -303,19 +303,21 @@ export default function App() {
         }
         return
       }
-      if (e.key === 'Tab' && view === 'editor') {
+      // A touch device shows the map view-only, so a hardware keyboard must not edit it either
+      if (e.key === 'Tab' && view === 'editor' && !isTouch) {
         e.preventDefault()
         const parentId = selectedNodeIds[0] ?? activeMindmap?.nodes.find(n => n.parentId === null)?.id ?? null
         if (parentId) {
           const newNode = addNode(parentId)
           setSelectedNodeIds([newNode.id])
           setSelectedPanelNodeId(newNode.id)
+          useMindmapStore.getState().setEditRequest({ id: newNode.id })
         }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [selectedNodeIds, activeMindmap, addNode, view, saveDiagram])
+  }, [selectedNodeIds, activeMindmap, addNode, view, saveDiagram, isTouch])
 
   // Track the last active tag so we can restore it on back navigation
   const lastTagRef = useRef<string | null>(new URLSearchParams(window.location.search).get('tag'))

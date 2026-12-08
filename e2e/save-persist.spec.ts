@@ -31,6 +31,7 @@ test.describe('Save & Persist', () => {
 
     // Add a child node via Tab
     await page.keyboard.press('Tab')
+    await page.keyboard.press('Escape') // the new node opens for typing; leave it as is
     await page.waitForTimeout(800)
     const afterAdd = await page.locator('.diagram-canvas-root svg text').count()
     expect(afterAdd).toBeGreaterThan(beforeCount)

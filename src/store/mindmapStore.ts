@@ -134,6 +134,7 @@ interface MindmapStore {
   isImporting: boolean
   resizePreview: { depth: number; width: number } | null
   rootDraft: Partial<MindmapNode> | null   // root title/size being typed, laid out live, never saved
+  editRequest: { id: string; seed?: string } | null   // node to open for typing; seed replaces its title
   // History
   past: HistoryState[]
   future: HistoryState[]
@@ -145,7 +146,8 @@ interface MindmapStore {
   setLineStyle: (s: LineStyle) => void
   setTheme: (id: string) => void
   setIsDirty: (v: boolean) => void
-  addNode: (parentId: string | null, title?: string) => MindmapNode
+  /** afterId puts the new node right after that sibling instead of last */
+  addNode: (parentId: string | null, title?: string, afterId?: string) => MindmapNode
   updateNode: (id: string, updates: Partial<MindmapNode>) => void
   batchUpdateNodes: (ids: string[], updates: Partial<MindmapNode>) => void
   reorderNode: (nodeId: string, insertBeforeId: string | null) => void
@@ -165,6 +167,7 @@ interface MindmapStore {
   setIsImporting: (v: boolean) => void
   setResizePreview: (v: { depth: number; width: number } | null) => void
   setRootDraft: (v: Partial<MindmapNode> | null) => void
+  setEditRequest: (v: { id: string; seed?: string } | null) => void
   undo: () => void
   redo: () => void
   snapshotHistory: (key?: string) => void
@@ -265,6 +268,7 @@ export const useMindmapStore = create<MindmapStore>()(
     isImporting: false,
     resizePreview: null,
     rootDraft: null,
+    editRequest: null,
     past: [],
     future: [],
     pasteImportFn: null,
@@ -396,7 +400,7 @@ export const useMindmapStore = create<MindmapStore>()(
       set(pushHistory(get()))
     },
 
-    addNode: (parentId, title = 'New Node') => {
+    addNode: (parentId, title = 'New Node', afterId) => {
       const state = get()
       if (!state.activeMindmap) throw new Error('No active diagram')
       state.snapshotHistory()
@@ -421,8 +425,11 @@ export const useMindmapStore = create<MindmapStore>()(
         height: depth === 0 ? 180 : nodeHeight(depth),
         sortOrder: siblings.length,
       }
+      const sorted = [...siblings].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      const at = afterId ? sorted.findIndex(n => n.id === afterId) + 1 : sorted.length
+      const order = new Map([...sorted.slice(0, at || sorted.length), newNode, ...sorted.slice(at || sorted.length)].map((n, i) => [n.id, i]))
       // Strip manuallyPositioned so the layout is always clean when adding nodes
-      const reset = [...state.activeMindmap.nodes, newNode].map(n => ({ ...n, manuallyPositioned: false }))
+      const reset = [...state.activeMindmap.nodes, newNode].map(n => ({ ...n, sortOrder: order.get(n.id) ?? n.sortOrder, manuallyPositioned: false }))
       const laid = runLayout(normalizeWidthsPerDepth(reset, state.diagramType), state.diagramType)
       const newNodes = rebalanceColors(laid, palette)
       set({
@@ -667,6 +674,7 @@ export const useMindmapStore = create<MindmapStore>()(
     setIsImporting: (v) => set({ isImporting: v }),
     setResizePreview: (v) => set({ resizePreview: v }),
     setRootDraft: (v) => set({ rootDraft: v }),
+    setEditRequest: (v) => set({ editRequest: v }),
 
     undo: () => {
       const state = get()

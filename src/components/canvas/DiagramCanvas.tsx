@@ -280,7 +280,7 @@ export function DiagramCanvas({ onNodeSelect, readOnly, noInteract, rightInset =
   // Drag-reorder state: snap line between siblings
   const snapTargetRef = useRef<{ insertBeforeId: string | null } | null>(null)
 
-  useKeyboard()
+  useKeyboard(!!(readOnly || noInteract))
 
   function screenToCanvas(screenX: number, screenY: number) {
     const g = gRef.current

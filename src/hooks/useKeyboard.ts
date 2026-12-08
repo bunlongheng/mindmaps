@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useMindmapStore } from '../store/mindmapStore'
 import { showToast } from '../components/CuteToast'
 import { exportToJSON, exportBranchesToJSON } from '../lib/export/json'
+import type { MindmapNode } from '../types'
 
 // Clipboard type for a copied branch, read back on paste so emoji and icons survive.
 const BRANCH_MIME = 'application/x-mindmaps-branch'
@@ -26,7 +27,29 @@ function isTextEntry(target: EventTarget | null): boolean {
   return false
 }
 
-export function useKeyboard() {
+// Next node in the arrow's direction: the closest one, with sideways distance costing double.
+// Nodes inside a collapsed branch are skipped.
+function nearestInDirection(nodes: MindmapNode[], from: MindmapNode, key: string): string | null {
+  const byId = new Map(nodes.map(n => [n.id, n]))
+  const hidden = (n: MindmapNode) => {
+    for (let p = n.parentId ? byId.get(n.parentId) : undefined; p; p = p.parentId ? byId.get(p.parentId) : undefined) if (p.collapsed) return true
+    return false
+  }
+  const cx = from.x + from.width / 2, cy = from.y + from.height / 2
+  let best: string | null = null, bestScore = Infinity
+  for (const n of nodes) {
+    if (n.id === from.id || hidden(n)) continue
+    const dx = n.x + n.width / 2 - cx, dy = n.y + n.height / 2 - cy
+    const along = key === 'ArrowRight' ? dx : key === 'ArrowLeft' ? -dx : key === 'ArrowDown' ? dy : -dy
+    const across = key === 'ArrowRight' || key === 'ArrowLeft' ? Math.abs(dy) : Math.abs(dx)
+    if (along <= 1) continue
+    const score = along + across * 2
+    if (score < bestScore) { bestScore = score; best = n.id }
+  }
+  return best
+}
+
+export function useKeyboard(readOnly = false) {
   useEffect(() => {
     function tryLoad(text: string) {
       const trimmed = text.trim()
@@ -44,6 +67,13 @@ export function useKeyboard() {
 
     function onKeyDown(e: KeyboardEvent) {
       if (isTextEntry(e.target)) return
+      // Panel buttons keep focus after a click; Enter and Space there belong to the button
+      const onButton = (e.target as HTMLElement | null)?.closest?.('button, a, [role="button"]')
+      if (readOnly) {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'a') { e.preventDefault(); const m = useMindmapStore.getState().activeMindmap; if (m) useMindmapStore.getState().setSelectedNodeIds(m.nodes.map(n => n.id)) }
+        if (e.key === 'Escape') useMindmapStore.getState().setSelectedNodeIds([])
+        return
+      }
 
       const { deleteSelectedNodes, dissolveNode, dissolveSelectedNodes, setSelectedNodeIds, undo, redo, activeMindmap, selectedNodeIds } = useMindmapStore.getState()
 
@@ -59,7 +89,39 @@ export function useKeyboard() {
         return
       }
       if (e.key === 'Delete' || e.key === 'Backspace') {
+        // Keep a node selected after the delete (next sibling, else previous, else parent)
+        const nodes = activeMindmap?.nodes ?? []
+        const gone = nodes.find(n => n.id === selectedNodeIds[0] && n.parentId !== null)
+        const sibs = gone ? nodes.filter(n => n.parentId === gone.parentId).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)) : []
+        const i = gone ? sibs.findIndex(n => n.id === gone.id) : -1
+        const keep = [...sibs.slice(i + 1), ...sibs.slice(0, Math.max(i, 0)).reverse()].find(n => !selectedNodeIds.includes(n.id))
         deleteSelectedNodes()
+        const left = new Set(useMindmapStore.getState().activeMindmap?.nodes.map(n => n.id))
+        const pick = [keep?.id, gone?.parentId].find(id => id && left.has(id))
+        if (pick) setSelectedNodeIds([pick])
+        return
+      }
+      const only = selectedNodeIds.length === 1 ? activeMindmap?.nodes.find(n => n.id === selectedNodeIds[0]) : undefined
+      const plain = !e.metaKey && !e.ctrlKey && !e.altKey
+      if (only && plain && !onButton) {
+        const st = useMindmapStore.getState()
+        // Enter adds a sibling right after this node (a child on the root) and opens it for typing
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          const added = only.parentId ? st.addNode(only.parentId, undefined, only.id) : st.addNode(only.id)
+          setSelectedNodeIds([added.id])
+          st.setEditRequest({ id: added.id })
+          return
+        }
+        if (e.key === 'F2' || e.key === ' ') { e.preventDefault(); st.setEditRequest({ id: only.id }); return }
+        // Typing on a selected node replaces its title, as in a spreadsheet cell
+        if (e.key.length === 1 && e.key !== ' ') { e.preventDefault(); st.setEditRequest({ id: only.id, seed: e.key }); return }
+        if (e.key.startsWith('Arrow')) {
+          e.preventDefault()
+          const next = nearestInDirection(activeMindmap!.nodes, only, e.key)
+          if (next) setSelectedNodeIds([next])
+          return
+        }
       }
       if (e.key === 'Escape') setSelectedNodeIds([])
       if ((e.metaKey || e.ctrlKey) && e.key === 'z' && !e.shiftKey) { e.preventDefault(); undo() }
@@ -81,7 +143,7 @@ export function useKeyboard() {
     // Copy (and cut) a branch: JSON in our own type keeps emoji and icons for a paste
     // into any map; plain text gets the indented outline for other apps.
     function copyBranches(e: ClipboardEvent, cut: boolean) {
-      if (isTextEntry(e.target)) return
+      if (isTextEntry(e.target) || (cut && readOnly)) return
       const { activeMindmap, deleteSelectedNodes } = useMindmapStore.getState()
       if (!activeMindmap) return
       e.preventDefault()
@@ -116,7 +178,7 @@ export function useKeyboard() {
     // In an open map, paste adds under the selected node (the root when none is), as
     // one undo step. Only with no map open does a paste load a whole new diagram.
     function onPaste(e: ClipboardEvent) {
-      if (isTextEntry(e.target)) return
+      if (isTextEntry(e.target) || readOnly) return
       const branch = e.clipboardData?.getData(BRANCH_MIME) ?? ''
       const text = branch || (e.clipboardData?.getData('text/plain') ?? '')
       if (!text.trim()) return
@@ -141,5 +203,5 @@ export function useKeyboard() {
       window.removeEventListener('cut', onCut)
       window.removeEventListener('paste', onPaste)
     }
-  }, [])
+  }, [readOnly])
 }
