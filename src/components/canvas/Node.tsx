@@ -339,7 +339,8 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
   }
 
   function onPointerDown(e: React.PointerEvent) {
-    if (editing || readOnly) return
+    // Right button pans the map from anywhere, a node included
+    if (editing || readOnly || e.button === 2) return
     // Touch: don't stop propagation — let canvas handle pan/pinch
     if (e.pointerType === 'mouse') e.stopPropagation()
     didDrag.current = false

@@ -77,6 +77,30 @@ test.describe('Canvas Pan', () => {
     expect(after.ty).toBeGreaterThan(before.ty)
   })
 
+  test('right-button drag pans canvas, from a node too, with the grab hand and no menu', async ({ page }) => {
+    const g = page.locator('.diagram-canvas-root svg > g')
+    const svg = page.locator('.diagram-canvas-root svg')
+    const node = (await page.locator('[data-node-id]', { hasText: 'Main Topic 1' }).boundingBox())!
+    const before = parseTransform(await g.getAttribute('transform'))
+    // dispatchEvent returns false when the canvas cancels the browser menu
+    const menuBlocked = await svg.evaluate(el => !el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })))
+    expect(menuBlocked).toBe(true)
+    const x = node.x + node.width / 2, y = node.y + node.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down({ button: 'right' })
+    await page.mouse.move(x + 150, y + 100, { steps: 5 })
+    expect(await svg.evaluate(el => (el as SVGElement).style.cursor)).toBe('grabbing')
+    await page.mouse.up({ button: 'right' })
+    await page.waitForTimeout(300)
+    const after = parseTransform(await g.getAttribute('transform'))
+    expect(after.tx - before.tx).toBeGreaterThan(100)
+    expect(after.ty - before.ty).toBeGreaterThan(60)
+    expect(await svg.evaluate(el => (el as SVGElement).style.cursor)).toBe('')
+    // A pan never moves the node within the map
+    const moved = (await page.locator('[data-node-id]', { hasText: 'Main Topic 1' }).boundingBox())!
+    expect(Math.round(moved.x - node.x)).toBe(Math.round(after.tx - before.tx))
+  })
+
   test('multiple scroll events accumulate', async ({ page }) => {
     const g = page.locator('.diagram-canvas-root svg > g')
     const before = parseTransform(await g.getAttribute('transform'))

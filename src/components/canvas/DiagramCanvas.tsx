@@ -363,9 +363,10 @@ export function DiagramCanvas({ onNodeSelect, readOnly, noInteract, rightInset =
     // Mouse on background: capture for pan/select
     e.preventDefault()
     ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
-    // Middle-button = hand-tool pan
-    if (e.button === 1) {
+    // Middle or right button = hand-tool pan, with the grab hand while it drags
+    if (e.button === 1 || e.button === 2) {
       mousePanRef.current = { x: e.clientX, y: e.clientY }
+      ;(e.currentTarget as SVGElement).style.cursor = 'grabbing'
       return
     }
     // Mouse: only start rubber-band selection on background clicks
@@ -460,6 +461,7 @@ export function DiagramCanvas({ onNodeSelect, readOnly, noInteract, rightInset =
     // If we were mouse-panning, just clean up — don't clear selection
     if (mousePanRef.current) {
       mousePanRef.current = null
+      ;(e.currentTarget as SVGElement).style.cursor = ''
       return
     }
     // Only act if the drag started on the background (selStart was set)
@@ -591,6 +593,8 @@ export function DiagramCanvas({ onNodeSelect, readOnly, noInteract, rightInset =
         onPointerMove={handleBgPointerMove}
         onPointerUp={handleBgPointerUp}
         onPointerCancel={handleBgPointerUp}
+        // Right button pans the map, so its browser menu never pops up over the canvas
+        onContextMenu={e => e.preventDefault()}
         style={{ userSelect: 'none', touchAction: 'none' }}
       >
         <defs>
