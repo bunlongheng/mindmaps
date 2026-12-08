@@ -428,8 +428,8 @@ export const useMindmapStore = create<MindmapStore>()(
       const sorted = [...siblings].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
       const at = afterId ? sorted.findIndex(n => n.id === afterId) + 1 : sorted.length
       const order = new Map([...sorted.slice(0, at || sorted.length), newNode, ...sorted.slice(at || sorted.length)].map((n, i) => [n.id, i]))
-      // Strip manuallyPositioned so the layout is always clean when adding nodes
-      const reset = [...state.activeMindmap.nodes, newNode].map(n => ({ ...n, sortOrder: order.get(n.id) ?? n.sortOrder, manuallyPositioned: false }))
+      // Topics placed by hand stay where they were put; only the new node is laid out
+      const reset = [...state.activeMindmap.nodes, newNode].map(n => ({ ...n, sortOrder: order.get(n.id) ?? n.sortOrder }))
       const laid = runLayout(normalizeWidthsPerDepth(reset, state.diagramType), state.diagramType)
       const newNodes = rebalanceColors(laid, palette)
       set({
@@ -510,7 +510,7 @@ export const useMindmapStore = create<MindmapStore>()(
       const toDelete = new Set(getDescendants(id))
       const remaining = state.activeMindmap.nodes.filter(n => !toDelete.has(n.id))
       const reindexed = reindexSortOrders(remaining)
-      const laid = runLayout(reindexed.map(n => ({ ...n, manuallyPositioned: false })), state.diagramType)
+      const laid = runLayout(reindexed, state.diagramType)
       const nodes = rebalanceColors(laid, getTheme(state.themeId).colors)
       set({
         activeMindmap: { ...state.activeMindmap, nodes },
@@ -534,7 +534,7 @@ export const useMindmapStore = create<MindmapStore>()(
       const toDelete = new Set(idsToDelete.flatMap(id => getDescendants(id)))
       const remaining = state.activeMindmap.nodes.filter(n => !toDelete.has(n.id))
       const reindexed = reindexSortOrders(remaining)
-      const laid = runLayout(reindexed.map(n => ({ ...n, manuallyPositioned: false })), state.diagramType)
+      const laid = runLayout(reindexed, state.diagramType)
       const nodes = rebalanceColors(laid, getTheme(state.themeId).colors)
       set({ activeMindmap: { ...state.activeMindmap, nodes }, selectedNodeIds: [], isDirty: true })
     },
@@ -571,7 +571,7 @@ export const useMindmapStore = create<MindmapStore>()(
       const orderMap = new Map(newSiblings.map(n => [n.id, n.sortOrder]))
       const patched = updated.map(n => orderMap.has(n.id) ? { ...n, sortOrder: orderMap.get(n.id)! } : n)
       const reindexed = reindexSortOrders(patched)
-      const laid = runLayout(reindexed.map(n => ({ ...n, manuallyPositioned: false })), state.diagramType)
+      const laid = runLayout(reindexed, state.diagramType)
       const nodes = rebalanceColors(laid, getTheme(state.themeId).colors)
       set({ activeMindmap: { ...state.activeMindmap, nodes }, selectedNodeIds: [], isDirty: true })
     },
@@ -612,7 +612,7 @@ export const useMindmapStore = create<MindmapStore>()(
         nodes = nodes.map(n => orderMap.has(n.id) ? { ...n, sortOrder: orderMap.get(n.id)! } : n)
       }
       const reindexed = reindexSortOrders(nodes)
-      const laid = runLayout(reindexed.map(n => ({ ...n, manuallyPositioned: false })), state.diagramType)
+      const laid = runLayout(reindexed, state.diagramType)
       const result = rebalanceColors(laid, getTheme(state.themeId).colors)
       set({ activeMindmap: { ...state.activeMindmap, nodes: result }, selectedNodeIds: [], isDirty: true })
     },
@@ -862,7 +862,7 @@ export const useMindmapStore = create<MindmapStore>()(
           }
         })
         state.snapshotHistory()
-        const reset = [...existing, ...added].map(n => ({ ...n, manuallyPositioned: false }))
+        const reset = [...existing, ...added]
         const laid = runLayout(normalizeWidthsPerDepth(reset, state.diagramType), state.diagramType)
         const nodes = parsed.some(p => p.color) ? laid : rebalanceColors(laid, getTheme(state.themeId).colors)
         set({

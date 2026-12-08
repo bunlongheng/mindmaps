@@ -292,17 +292,20 @@ export default function App() {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       const tag = (e.target as HTMLElement | null)?.tagName?.toLowerCase() ?? ''
-      if (tag === 'input' || tag === 'textarea') return
-      // Cmd+S / Ctrl+S — manual save
-      if ((e.metaKey || e.ctrlKey) && e.key === 's') {
+      // Cmd+S / Ctrl+S saves the map, even mid-typing, and never the browser's "Save page"
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && view === 'editor') {
         e.preventDefault()
-        const { activeMindmap: m } = useMindmapStore.getState()
-        if (m && view === 'editor') {
+        // Leaving the field commits a node being typed, so its text is in the save
+        if (tag === 'input' || tag === 'textarea') (e.target as HTMLElement).blur()
+        setTimeout(() => {
+          const { activeMindmap: m } = useMindmapStore.getState()
+          if (!m) return
           if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
           saveDiagram(m).then(() => setSavedAt(Date.now()))
-        }
+        }, 0)
         return
       }
+      if (tag === 'input' || tag === 'textarea') return
       // A touch device shows the map view-only, so a hardware keyboard must not edit it either
       if (e.key === 'Tab' && view === 'editor' && !isTouch) {
         e.preventDefault()

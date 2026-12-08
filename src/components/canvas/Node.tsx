@@ -332,7 +332,9 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
     setEditing(false)
     const st = useMindmapStore.getState()
     const val = draft.trim()
-    if (!val || val === node.title) { if (isRoot) st.setRootDraft(null); return }
+    // Compare with the saved title: the root on screen already shows the live draft
+    const saved = st.activeMindmap?.nodes.find(n => n.id === node.id)?.title
+    if (!val || val === saved) { if (isRoot) st.setRootDraft(null); return }
     st.updateNode(node.id, isRoot ? rootUpdates(val) : { title: val })
     // Drop the live preview only once the real layout is in, so the branches never jump back
     if (isRoot) setTimeout(() => { st.rerunLayout(); st.setRootDraft(null) }, 0)
@@ -720,7 +722,8 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
                 st.setEditRequest({ id: kid.id })
               }
               if (e.key === 'Escape') { setEditing(false); if (isRoot) useMindmapStore.getState().setRootDraft(null) }
-              e.stopPropagation()
+              // Cmd+S still reaches the app's save handler mid-typing
+              if (!((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's')) e.stopPropagation()
             }}
             style={{
               width: '100%', height: '100%', boxSizing: 'border-box',

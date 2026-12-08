@@ -49,14 +49,21 @@ test.describe('Save & Persist', () => {
     await createMap(page)
     const mapUrl = page.url()
 
+    // Mid-typing in a new node: Cmd+S must save the map (with that text), not the page
+    let downloaded = false
+    page.on('download', () => { downloaded = true })
     await page.keyboard.press('Tab')
-    await page.waitForTimeout(800)
+    await page.keyboard.type('Saved mid-typing')
+    const saved = page.waitForRequest(r => r.url().includes('/api/mindmaps') && ['POST', 'PUT'].includes(r.method())
+      && (r.postData() ?? '').includes('Saved mid-typing'))
+    await page.keyboard.press('ControlOrMeta+s')
+    await saved
+    await expect(page.getByRole('status', { name: 'Saved' })).toBeVisible()
+    await expect(page.locator('.diagram-canvas-root foreignObject input')).toHaveCount(0)
+    expect(downloaded).toBe(false)
 
-    await page.keyboard.press('Meta+s')
-    await page.waitForTimeout(1000)
-
-    const bodyText = await page.evaluate(() => document.body.innerText.toLowerCase())
-    expect(bodyText).toContain('saved')
+    await reopen(page, mapUrl)
+    await expect(page.locator('.diagram-canvas-root svg text', { hasText: 'Saved mid-typing' })).toHaveCount(1)
 
     await cleanup(page, mapUrl)
   })

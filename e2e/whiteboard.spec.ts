@@ -153,6 +153,62 @@ test.describe('Whiteboard keys (desktop)', () => {
       'Untitled(Main Topic 1,Main Topic 3,Main Topic 4(Main Topic 2),Main Topic 5)')
   })
 
+  test('renaming the root sticks, also after a reload', async ({ page }) => {
+    const url = page.url()
+    const r = (await getNodeBox(page, 'Untitled'))!
+    await page.mouse.dblclick(r.x + r.width / 2, r.y + r.height / 2)
+    await expect(editor(page)).toBeFocused()
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.type('Our Testing')
+    await page.keyboard.press('Enter')
+    await expect(page.locator('input[aria-label="Map name"]')).toHaveValue('Our Testing')
+    await page.waitForTimeout(2500) // autosave
+    await page.goto(url)
+    await expect(page.locator('input[aria-label="Map name"]')).toHaveValue('Our Testing')
+  })
+
+  test('a topic placed by hand stays put when nodes are added, deleted or pasted', async ({ page }) => {
+    const top = page.locator('[data-node-id]', { hasText: 'Main Topic 1' })
+    const b = (await top.boundingBox())!
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(b.x + b.width / 2 + 40, b.y + b.height / 2 - 150, { steps: 8 })
+    await page.mouse.up()
+    // Measure unselected: the selection outline widens the box
+    await page.keyboard.press('Escape')
+    await expect.poll(() => selected(page)).toHaveLength(0)
+    const placed = (await top.boundingBox())!
+    expect(b.y - placed.y).toBeGreaterThan(100)
+    const same = async () => {
+      const now = (await top.boundingBox())!
+      expect(Math.abs(now.x - placed.x)).toBeLessThan(2)
+      expect(Math.abs(now.y - placed.y)).toBeLessThan(2)
+    }
+    await select(page, 'Main Topic 3')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('Added')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    await same()
+    await select(page, 'Added')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('Sibling')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+    await same()
+    await select(page, 'Sibling')
+    await page.keyboard.press('Delete')
+    await page.keyboard.press('Escape')
+    await same()
+    await select(page, 'Main Topic 4')
+    await page.keyboard.press('ControlOrMeta+c')
+    await select(page, 'Main Topic 5')
+    await page.keyboard.press('ControlOrMeta+v')
+    await expect.poll(() => shape(page)).toContain('Main Topic 5(Main Topic 4)')
+    await page.keyboard.press('Escape')
+    await same()
+  })
+
   test('a long live session: 20 adds in a row land in order', async ({ page }) => {
     await select(page, 'Main Topic 5')
     await page.keyboard.press('Tab')
