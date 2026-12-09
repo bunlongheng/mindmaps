@@ -109,14 +109,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
          ON CONFLICT (id) DO UPDATE SET
            name=$3, type=$4, line_style=$5, sharing_enabled=$6, theme_id=$7, nodes=$8, tags=$9, updated_at=now()
-         WHERE mindmaps.user_id=$2`,
+         WHERE mindmaps.user_id=$2
+           AND ($10::timestamptz IS NULL OR date_trunc('milliseconds', mindmaps.updated_at) <= $10::timestamptz)
+         RETURNING updated_at`,
         [b.id, uid, b.name ?? 'Untitled', b.type ?? 'logic-chart',
          b.line_style ?? 'curved', b.sharing_enabled ?? false,
-         b.theme_id ?? 'default', JSON.stringify(b.nodes ?? []), b.tags ?? []],
+         b.theme_id ?? 'default', JSON.stringify(b.nodes ?? []), b.tags ?? [],
+         b.base_updated_at ?? null],
       )
-      // rowCount 0 means the id exists but belongs to someone else - nothing was written.
-      if (result.rowCount === 0) return res.status(404).json({ error: 'Not found' })
-      return res.status(201).json({ id: b.id })
+      if (result.rowCount === 0) {
+        // The client built on an older copy than the one stored (a tab left open while
+        // the map changed elsewhere): hand back the newer copy instead of writing over it.
+        const cur = await pool.query(
+          'SELECT id, user_id, name, type, line_style, sharing_enabled, theme_id, nodes, tags, updated_at FROM mindmaps WHERE id=$1 AND user_id=$2',
+          [b.id, uid],
+        )
+        if (cur.rows[0]) return res.status(409).json({ error: 'Newer copy stored', current: cur.rows[0] })
+        // Otherwise the id belongs to someone else - nothing was written.
+        return res.status(404).json({ error: 'Not found' })
+      }
+      return res.status(201).json({ id: b.id, updated_at: result.rows[0].updated_at })
     }
 
     if (req.method === 'PUT') {

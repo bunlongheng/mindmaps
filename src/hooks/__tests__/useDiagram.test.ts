@@ -338,21 +338,49 @@ describe('saveDiagram', () => {
 
   it('POSTs to the API, clears dirty, and plays the save sound (with userId)', async () => {
     fetchMock.mockResolvedValue(jsonResponse({ ok: true }))
+    useMindmapStore.getState().setActiveMindmap(d)
     useMindmapStore.getState().setIsDirty(true)
     const { result } = renderHook(() => useDiagram('u1'))
-    await act(async () => { await result.current.saveDiagram(d) })
+    // The app saves the store's own map object, which is how it knows no edit came in meanwhile
+    await act(async () => { await result.current.saveDiagram(useMindmapStore.getState().activeMindmap!) })
     expect(fetchMock).toHaveBeenCalledWith('/api/mindmaps', expect.objectContaining({ method: 'POST' }))
     const body = JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string)
     expect(body).toMatchObject({ id: 'd1', user_id: 'u1', theme_id: 'retro', sharing_enabled: true })
     expect(useMindmapStore.getState().isDirty).toBe(false)
   })
 
-  it('still clears dirty + plays sound when the POST throws', async () => {
+  it('stays dirty and warns when the POST throws, so the save is retried', async () => {
     fetchMock.mockRejectedValue(new Error('offline'))
+    useMindmapStore.getState().setActiveMindmap(d)
     useMindmapStore.getState().setIsDirty(true)
     const { result } = renderHook(() => useDiagram('u1'))
     await act(async () => { await result.current.saveDiagram(d) })
-    expect(useMindmapStore.getState().isDirty).toBe(false)
+    expect(useMindmapStore.getState().isDirty).toBe(true)
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('retrying'), expect.anything())
+    expect(localStorage.getItem('mindmaps:diagram:d1')).toBeTruthy()
+  })
+
+  it('a stale tab keeps its edits as a copy and loads the newer map instead of overwriting it', async () => {
+    const newer = { id: 'd1', name: 'Save Me', type: 'logic-chart', line_style: 'curved', nodes: makeNodes(), tags: [], updated_at: '2026-12-09T10:00:00.000Z' }
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ error: 'Newer copy stored', current: newer }, false, 409))
+      .mockResolvedValueOnce(jsonResponse({ id: 'copy' }))
+    useMindmapStore.getState().setActiveMindmap(d)
+    const { result } = renderHook(() => useDiagram('u1'))
+    await act(async () => { await result.current.saveDiagram(d) })
+    const copy = JSON.parse((fetchMock.mock.calls[1][1] as RequestInit).body as string)
+    expect(copy.id).not.toBe('d1')
+    expect(copy.name).toBe('Save Me (copy from another tab)')
+    expect(useMindmapStore.getState().activeMindmap!.updatedAt).toBe('2026-12-09T10:00:00.000Z')
+  })
+
+  it('still reaches the server when localStorage is full', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({}))
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError') })
+    const { result } = renderHook(() => useDiagram('u1'))
+    await act(async () => { await result.current.saveDiagram(d) })
+    set.mockRestore()
+    expect(fetchMock).toHaveBeenCalledWith('/api/mindmaps', expect.objectContaining({ method: 'POST' }))
   })
 
   it('defaults sharing_enabled/theme_id when the diagram omits them', async () => {

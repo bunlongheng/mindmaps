@@ -104,3 +104,31 @@ test.describe('Save & Persist', () => {
     await cleanup(page, mapUrl)
   })
 })
+
+test('a tab left open on an old copy never writes over the newer map', async ({ page, context }) => {
+  await createMap(page)
+  await page.waitForTimeout(2500) // the new map reaches the server
+  const mapUrl = page.url()
+  const stale = await context.newPage()
+  await reopen(stale, mapUrl)
+
+  // Tab 1 renames a topic and saves
+  const rename = async (p: typeof page, from: string, to: string) => {
+    await p.locator('[data-node-id]', { hasText: from }).first().dblclick()
+    await p.keyboard.press('ControlOrMeta+a')
+    await p.keyboard.type(to)
+    await p.keyboard.press('Enter')
+    await p.keyboard.press('ControlOrMeta+s')
+  }
+  await rename(page, 'Main Topic 1', 'Newest')
+  await page.waitForTimeout(2000)
+
+  // Tab 2 still shows the old copy, edits it and saves
+  await rename(stale, 'Main Topic 2', 'Stale edit')
+  await expect(stale.getByText(/copy from another tab/)).toBeVisible({ timeout: 8000 })
+  // Tab 2 now shows the newer map, and a reload of it still has tab 1's edit
+  await expect(stale.locator('[data-node-id]', { hasText: 'Newest' })).toHaveCount(1)
+  await reopen(page, mapUrl)
+  await expect(page.locator('[data-node-id]', { hasText: 'Newest' })).toHaveCount(1)
+  await stale.close()
+})

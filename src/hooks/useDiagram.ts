@@ -28,6 +28,13 @@ function syncToServer(url: string, init: RequestInit, label: string): Promise<vo
     .catch(() => { showToast(`Saved locally - "${label}" not synced`, { color: '#f59e0b' }) })
 }
 
+// The server version each map was last loaded or saved at. A save says which version
+// it built on, so a tab left open on an old copy can't write over a newer one.
+const baseVersion = new Map<string, string>()
+// Saves go out 1 at a time, so a tab never trips over its own earlier save
+let saveChain: Promise<unknown> = Promise.resolve()
+let retryTimer: ReturnType<typeof setTimeout> | null = null
+
 // ── localStorage helpers ────────────────────────────────────────────────────
 
 const LS_LIST = 'mindmaps:list'
@@ -40,7 +47,7 @@ function lsGetList(): DiagramMeta[] {
   } catch { return [] }
 }
 function lsSaveList(list: DiagramMeta[]) {
-  localStorage.setItem(LS_LIST, JSON.stringify(list))
+  try { localStorage.setItem(LS_LIST, JSON.stringify(list)) } catch { /* storage full */ }
 }
 function lsGetDiagram(id: string): Diagram | null {
   try {
@@ -53,7 +60,12 @@ function lsSaveDiagram(d: Diagram) {
   const { passcode: _passcode, ...rest } = d
   void _passcode
   const saved = { ...rest, updatedAt: now }
-  localStorage.setItem(lsKey(d.id), JSON.stringify(saved))
+  try { localStorage.setItem(lsKey(d.id), JSON.stringify(saved)) } catch {
+    // Storage full: drop the other maps' cached copies (the server has them) and try
+    // again. It must never throw, or the server save after it would not run.
+    for (const m of lsGetList()) if (m.id !== d.id) localStorage.removeItem(lsKey(m.id))
+    try { localStorage.setItem(lsKey(d.id), JSON.stringify(saved)) } catch { /* server save still runs */ }
+  }
   const list = lsGetList()
   const idx = list.findIndex(m => m.id === d.id)
   const existingMeta = list.find(m => m.id === d.id)
@@ -201,11 +213,12 @@ export function useDiagram(userId: string | null = null) {
         if (data.error) return cached ?? null
 
         const diagram = rowToDiagram(data)
-        // If local cache is newer, keep it
+        baseVersion.set(id, diagram.updatedAt)
+        // If local cache is newer (edits that never reached the server), keep it and send it up
         if (cached) {
           const localTime = new Date(cached.updatedAt ?? 0).getTime()
           const remoteTime = new Date(diagram.updatedAt ?? 0).getTime()
-          if (localTime > remoteTime) return cached
+          if (localTime > remoteTime) { if (userId) setIsDirty(true); return cached }
         }
         setActiveMindmap(diagram)
         localStorage.setItem('activeMindmapId', id)
@@ -218,21 +231,19 @@ export function useDiagram(userId: string | null = null) {
       }
     }
     return cached ?? null
-  }, [setActiveMindmap, userId])
+  }, [setActiveMindmap, setIsDirty, userId])
 
-  const saveDiagram = useCallback(async (diagram: Diagram) => {
+  const saveDiagram = useCallback(function save(diagram: Diagram, keepalive = false): Promise<void> {
     // Always save to localStorage first
     lsSaveDiagram(diagram)
 
     if (!userId) {
       setIsDirty(false)
-      return
+      return Promise.resolve()
     }
 
-    await syncToServer(API_BASE, {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({
+    const run = async () => {
+      const body = JSON.stringify({
         id:              diagram.id,
         user_id:         userId,
         name:            diagram.name,
@@ -242,10 +253,45 @@ export function useDiagram(userId: string | null = null) {
         theme_id:        diagram.themeId ?? 'default',
         nodes:           diagram.nodes,
         tags:            diagram.tags,
-      }),
-    }, diagram.name)
-    setIsDirty(false)
-  }, [setIsDirty, userId])
+        base_updated_at: baseVersion.get(diagram.id) ?? null,
+      })
+      const st = () => useMindmapStore.getState()
+      try {
+        // keepalive lets a save finish after the tab closes, but only for bodies under 64KB
+        const res = await fetch(API_BASE, { method: 'POST', headers: authHeaders(), body, keepalive: keepalive && body.length < 60000 })
+        if (res.status === 409) {
+          // The map changed in another tab or device. Keep this tab's edits as a copy,
+          // then show the newer map, so neither version is lost.
+          const { current } = await res.json()
+          const newer = rowToDiagram(current)
+          baseVersion.set(newer.id, newer.updatedAt)
+          const copyName = `${diagram.name} (copy from another tab)`
+          await fetch(API_BASE, { method: 'POST', headers: authHeaders(), body: JSON.stringify({ ...JSON.parse(body), id: crypto.randomUUID(), name: copyName, base_updated_at: null }) })
+          if (st().activeMindmap?.id === newer.id) { setActiveMindmap(newer); setIsDirty(false) }
+          lsSaveDiagram(newer)
+          showToast(`This map changed elsewhere. Loaded the newest, your edits are in "${copyName}"`, { color: '#f59e0b' })
+          return
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const { updated_at } = await res.json().catch(() => ({})) as { updated_at?: string }
+        if (updated_at) baseVersion.set(diagram.id, updated_at)
+        // Edits made while this save was in flight stay dirty for the next one
+        if (st().activeMindmap === diagram) setIsDirty(false)
+      } catch {
+        // Stay dirty and try again shortly; the local copy already holds the edits
+        if (!retryTimer) showToast(`Saved locally - "${diagram.name}" not synced yet, retrying`, { color: '#f59e0b' })
+        if (retryTimer) clearTimeout(retryTimer)
+        retryTimer = setTimeout(() => {
+          retryTimer = null
+          const { activeMindmap: m, isDirty: d } = st()
+          if (d && m) void save(m)
+        }, 5000)
+      }
+    }
+    const next = saveChain.then(run, run)
+    saveChain = next
+    return next
+  }, [setActiveMindmap, setIsDirty, userId])
 
   const createDiagram = useCallback(async (name: string): Promise<string> => {
     const id = crypto.randomUUID()

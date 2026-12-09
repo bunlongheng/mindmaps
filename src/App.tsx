@@ -263,10 +263,16 @@ export default function App() {
   useEffect(() => {
     function onBeforeUnload() {
       const { activeMindmap: m, isDirty: d } = useMindmapStore.getState()
-      if (d && m && !getShareParam() && !decodeShareURL()) saveDiagram(m)
+      if (d && m && !getShareParam() && !decodeShareURL()) saveDiagram(m, true)
     }
+    // iPad Safari often skips beforeunload, so also save when the tab is hidden
+    function onHide() { if (document.visibilityState === 'hidden') onBeforeUnload() }
     window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+    document.addEventListener('visibilitychange', onHide)
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      document.removeEventListener('visibilitychange', onHide)
+    }
   }, [saveDiagram])
 
   // Sync view with URL on browser back/forward
