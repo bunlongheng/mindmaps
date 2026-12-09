@@ -17,7 +17,8 @@ export const test = base.extend<{ _consoleCheck: void; _mapCleanup: void; _seedV
 
   _mapCleanup: [async ({ page }, use) => {
     const createdIds = new Set<string>()
-    page.on('request', req => {
+    // The whole context, so a 2nd tab's saves (a conflict copy) are cleaned up too
+    page.context().on('request', req => {
       if (req.method() !== 'POST' || !req.url().includes('/api/mindmaps')) return
       try {
         const id = JSON.parse(req.postData() ?? '{}')?.id
