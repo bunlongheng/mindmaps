@@ -188,6 +188,15 @@ test.describe('Whiteboard keys (desktop)', () => {
     await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
     await expect(editor(page)).toHaveCount(0)
     expect(await shape(page)).toContain('Main Topic 2(Kept as typed too)')
+    // Outside the map: the top bar
+    await select(page, 'Main Topic 3')
+    await page.keyboard.press('F2')
+    await page.keyboard.press('End')
+    await page.keyboard.type(' bar')
+    await page.locator('input[aria-label="Map name"]').click()
+    await expect(editor(page)).toHaveCount(0)
+    await page.mouse.click(20, page.viewportSize()!.height - 20)
+    expect(await shape(page)).toContain('Main Topic 3 bar')
   })
 
   test('wide words fit inside the box, while typing and after', async ({ page }) => {

@@ -590,12 +590,6 @@ export function DiagramCanvas({ onNodeSelect, readOnly, noInteract, rightInset =
     <div className="diagram-canvas-root" style={{ position: 'absolute', inset: 0, overflow: 'hidden', background: canvasBg, cursor: 'default' }}>
       <svg ref={svgRef} width="100%" height="100%"
         onPointerDown={handleBgPointerDown}
-        // A click anywhere else on the map ends typing and keeps the text: the pan and
-        // drag handlers cancel the press, so the browser would never move focus by itself
-        onPointerDownCapture={e => {
-          const el = document.activeElement
-          if (el instanceof HTMLInputElement && el.closest('foreignObject') && el !== e.target) el.blur()
-        }}
         onPointerMove={handleBgPointerMove}
         onPointerUp={handleBgPointerUp}
         onPointerCancel={handleBgPointerUp}

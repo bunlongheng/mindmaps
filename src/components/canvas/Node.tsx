@@ -327,6 +327,11 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
     el.focus()
     if (caretAtEnd.current) el.setSelectionRange(el.value.length, el.value.length); else el.select()
     caretAtEnd.current = false
+    // A press anywhere else on the page ends typing and keeps the text. Map, panels and
+    // toolbars cancel their presses (pan, drag), so the browser would not move focus itself.
+    const away = (e: PointerEvent) => { if (e.target !== el) el.blur() }
+    document.addEventListener('pointerdown', away, true)
+    return () => document.removeEventListener('pointerdown', away, true)
   }, [editing])
 
   function commitEdit() {
