@@ -271,7 +271,11 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
   const textAnchor = align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle'
 
   const [isDragging, setIsDragging] = useState(false)
-  const dragStart = useRef<{ x: number; y: number; nodeX: number; nodeY: number; allSnap?: { id: string; x: number; y: number }[] } | null>(null)
+  const dragStart = useRef<{ x: number; y: number; nodeX: number; nodeY: number; manual?: boolean; allSnap?: { id: string; x: number; y: number }[] } | null>(null)
+  // Logic chart: a topic pulled back past its parent, or onto another topic, is shown red
+  // and goes back on drop. The ref is what the drop reads; the state only paints the red.
+  const [blocked, setBlocked] = useState(false)
+  const blockedRef = useRef(false)
   const didDrag = useRef(false)
 
   function getSVGPoint(e: React.PointerEvent) {
@@ -357,7 +361,7 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
     if (e.pointerType !== 'mouse') return // touch = pinch/pan, not drag
     const pt = getSVGPoint(e)
     if (!pt) return
-    dragStart.current = { x: pt.x, y: pt.y, nodeX: node.x, nodeY: node.y }
+    dragStart.current = { x: pt.x, y: pt.y, nodeX: node.x, nodeY: node.y, manual: node.manuallyPositioned }
     ;(e.target as Element).setPointerCapture(e.pointerId)
     if (isRoot) onRootDragOffset?.({ dx: 0, dy: 0, clientX: e.clientX, clientY: e.clientY })
   }
@@ -385,6 +389,22 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
       }
     }
     const newY = isRoot ? node.y : dragStart.current.nodeY + dy
+    if (diagramType === 'logic-chart' && !isRoot) {
+      const all = useMindmapStore.getState().activeMindmap?.nodes ?? []
+      const parent = all.find(n => n.id === node.parentId)
+      // Its own branch moves with it, and siblings mean a reorder (the drop sorts those
+      // out), so only other topics count as covered
+      const own = new Set([node.id])
+      for (let grew = true; grew;) {
+        grew = false
+        for (const n of all) if (n.parentId && own.has(n.parentId) && !own.has(n.id)) { own.add(n.id); grew = true }
+      }
+      const covers = all.some(n => !own.has(n.id) && n.parentId !== node.parentId
+        && newX < n.x + n.width + 4 && newX + node.width + 4 > n.x
+        && newY < n.y + n.height + 4 && newY + node.height + 4 > n.y)
+      const block = (!!parent && newX < parent.x + parent.width) || covers
+      if (block !== blockedRef.current) { blockedRef.current = block; setBlocked(block) }
+    }
     useMindmapStore.getState().updateNode(node.id, { x: newX, y: newY, manuallyPositioned: true })
     if (isRoot) onRootDragOffset?.({ dx: Math.round(dx), dy: Math.round(dy), clientX: e.clientX, clientY: e.clientY })
     onDragMove?.(node.id, newX + node.width / 2, newY + node.height / 2)
@@ -392,8 +412,15 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
 
   function onPointerUp(_e: React.PointerEvent) {
     if (!dragStart.current) return
+    const start = dragStart.current
     dragStart.current = null
     if (isRoot) onRootDragOffset?.(null)
+    if (blockedRef.current) {
+      blockedRef.current = false
+      setBlocked(false)
+      useMindmapStore.getState().updateNode(node.id, { x: start.nodeX, y: start.nodeY, manuallyPositioned: start.manual })
+      return
+    }
     if (didDrag.current) onDragEnd(node.id, 0, 0)
   }
 
@@ -1123,6 +1150,10 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
           <circle cx={displayW - 15} cy={15} r={9.5} fill="#ffffff" stroke={strokeColor} strokeWidth={1.25} />
           <NodeIcon icon="link" x={displayW - 15 - 6} y={15 - 6} size={12} color={strokeColor} strokeWidth={2.2} />
         </g>
+      )}
+      {blocked && (
+        <rect data-testid="drop-blocked" x={-4} y={-4} width={displayW + 8} height={node.height + 8} rx={6}
+          fill="rgba(239,68,68,0.25)" stroke="#ef4444" strokeWidth={3} pointerEvents="none" />
       )}
     </g>
     </g>

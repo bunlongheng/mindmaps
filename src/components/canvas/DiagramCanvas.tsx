@@ -510,7 +510,11 @@ export function DiagramCanvas({ onNodeSelect, readOnly, noInteract, rightInset =
     if (map && node) {
       const sibs = map.nodes.filter(n => n.parentId === node.parentId).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
       const next = sibs[sibs.findIndex(n => n.id === id) + 1]?.id ?? null
-      if (snap.insertBeforeId === next) {
+      // ...unless it would sit on top of a sibling: then it goes back into its slot
+      // 4px of air too, or the borders touch
+      const covers = sibs.some(n => n.id !== id && node.x < n.x + n.width + 4 && node.x + node.width + 4 > n.x
+        && node.y < n.y + n.height + 4 && node.y + node.height + 4 > n.y)
+      if (snap.insertBeforeId === next && !covers) {
         useMindmapStore.setState({ activeMindmap: { ...map, nodes: runLayout(map.nodes, st.diagramType) }, isDirty: true })
         return
       }
