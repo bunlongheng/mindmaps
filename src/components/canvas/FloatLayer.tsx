@@ -60,6 +60,8 @@ export function FloatItems({ toCanvas, readOnly, nodes }: { toCanvas: ToCanvas; 
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; x: number; y: number } | null>(null)
   const edges = summaryEdges(floats ?? [], nodes)
   const [hover, setHover] = useState<string | null>(null)
+  // The text being typed, so the box grows with it instead of only after Enter
+  const [typing, setTyping] = useState<{ id: string; text: string } | null>(null)
   if (!floats?.length) return null
 
   const update = (id: string, patch: Partial<MapFloat>) => {
@@ -118,7 +120,7 @@ export function FloatItems({ toCanvas, readOnly, nodes }: { toCanvas: ToCanvas; 
         const x = drag?.id === f.id ? drag.x : f.x
         const y = drag?.id === f.id ? drag.y : f.y
         const isNote = f.kind === 'note'
-        const { w, h } = floatSize(f)
+        const { w, h } = floatSize(typing?.id === f.id ? { ...f, text: typing.text } : f)
         const showX = !readOnly && hover === f.id
         return (
           <g key={f.id} data-testid={`float-${f.kind}`}
@@ -167,8 +169,9 @@ export function FloatItems({ toCanvas, readOnly, nodes }: { toCanvas: ToCanvas; 
                   defaultValue={f.text}
                   placeholder="Text"
                   onPointerDown={e => e.stopPropagation()}
+                  onChange={e => setTyping({ id: f.id, text: e.target.value })}
                   onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-                  onBlur={e => { if (e.target.value !== f.text) update(f.id, { text: e.target.value }) }}
+                  onBlur={e => { setTyping(null); if (e.target.value !== f.text) update(f.id, { text: e.target.value }) }}
                   style={{
                     width: '100%', border: 0, outline: 'none', padding: 0, background: 'transparent',
                     color: '#0f172a', fontSize: SCRIBBLE_SIZE, fontWeight: 400, fontFamily: SCRIBBLE_FONT, fontStyle: 'italic', lineHeight: 1.1, cursor: 'text',

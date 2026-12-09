@@ -165,6 +165,17 @@ test.describe('+ menu floating items', () => {
     })
   })
 
+  test('text shows in full while it is typed, not only after Enter', async ({ page }) => {
+    await page.getByLabel('Toolbar Text').click()
+    const input = page.getByTestId('float-text').locator('input')
+    await input.click()
+    await input.pressSequentially('Bunlong Heng writes on the board')
+    // The field is as wide as its text, so nothing scrolls out of view
+    const clipped = await input.evaluate(el => el.scrollWidth - el.clientWidth)
+    expect(clipped).toBeLessThanOrEqual(1)
+    await expect(input).toBeFocused()
+  })
+
   test('text that grows while typed moves off the topics it would cover', async ({ page }) => {
     await page.getByLabel('Toolbar Text').click()
     const t = page.getByTestId('float-text')
