@@ -111,7 +111,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (UUID_RE.test(id)) {
     try {
       const r = await pool.query(
-        'SELECT name, type, line_style, theme_id, nodes, tags, updated_at, passcode_hash IS NOT NULL AS locked FROM mindmaps WHERE id=$1 AND sharing_enabled=true',
+        'SELECT name, type, line_style, theme_id, nodes, tags, updated_at, passcode_hash IS NOT NULL AS locked FROM mindmaps WHERE id=$1 AND sharing_enabled=true AND deleted_at IS NULL',
         [id],
       )
       if (r.rows.length) row = { id, ...r.rows[0] } as ShareRow

@@ -370,7 +370,7 @@ export function useDiagram(userId: string | null = null) {
     lsDeleteDiagram(id)
     const { diagrams } = useMindmapStore.getState()
     setDiagrams(diagrams.filter(d => d.id !== id))
-    showToast(`"${name ?? 'Map'}" deleted`, { color: '#1a1d2e' })
+    showToast(`"${name ?? 'Map'}" moved to the Trash`, { color: '#1a1d2e' })
 
     if (userId) {
       syncToServer(`${API_BASE}?id=${id}&user_id=${userId}`, { method: 'DELETE', headers: authHeaders() }, name ?? 'Map')
@@ -396,4 +396,32 @@ export function useDiagram(userId: string | null = null) {
   }, [setDiagrams, userId])
 
   return { loadDiagramList, loadDiagram, saveDiagram, createDiagram, createDiagramFromNodes, deleteDiagram, updateTags }
+}
+
+// ── Version history and Trash ────────────────────────────────────────────────
+
+export type MapVersion = { id: string; name: string; saved_at: string; count: number }
+export type TrashedMap = { id: string; name: string; deleted_at: string; count: number }
+
+async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, { headers: authHeaders(), ...init })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  return res.json() as Promise<T>
+}
+
+export const listVersions = (mapId: string) => getJson<MapVersion[]>(`${API_BASE}?versions=${mapId}`)
+export const listTrash = () => getJson<TrashedMap[]>(`${API_BASE}?scope=trash`)
+export const untrashMap = (id: string) =>
+  getJson(`${API_BASE}?action=untrash`, { method: 'POST', body: JSON.stringify({ id }) })
+export const purgeMap = (id: string) => getJson(`${API_BASE}?id=${id}&purge=1`, { method: 'DELETE' })
+
+// Put an earlier copy back on the open map. The server keeps the current copy first.
+export async function restoreVersion(mapId: string, version: string) {
+  const row = await getJson<Record<string, unknown>>(`${API_BASE}?action=restore-version`, { method: 'POST', body: JSON.stringify({ id: mapId, version }) })
+  const restored = rowToDiagram(row)
+  baseVersion.set(mapId, restored.updatedAt)
+  lsSaveDiagram(restored)
+  const st = useMindmapStore.getState()
+  st.setActiveMindmap(restored)
+  st.setIsDirty(false)
 }

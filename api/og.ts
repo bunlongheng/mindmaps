@@ -16,7 +16,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   let locked = false
 
   try {
-    const r = await pool.query('SELECT name, nodes, passcode_hash IS NOT NULL AS locked FROM mindmaps WHERE id=$1 AND sharing_enabled=true', [id])
+    const r = await pool.query('SELECT name, nodes, passcode_hash IS NOT NULL AS locked FROM mindmaps WHERE id=$1 AND sharing_enabled=true AND deleted_at IS NULL', [id])
     if (r.rows.length) {
       name = r.rows[0].name || 'Untitled'
       locked = Boolean(r.rows[0].locked)

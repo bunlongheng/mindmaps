@@ -17,7 +17,7 @@ async function cleanup(page: import('@playwright/test').Page, mapUrl: string) {
   if (!id) return
   await page.evaluate(async (mapId) => {
     const uid = JSON.parse(localStorage.getItem('mindmaps:user') ?? 'null')?.userId
-    await fetch(`/api/mindmaps?id=${mapId}${uid ? `&user_id=${uid}` : ''}`, { method: 'DELETE' }).catch(() => {})
+    await fetch(`/api/mindmaps?id=${mapId}&purge=1${uid ? `&user_id=${uid}` : ''}`, { method: 'DELETE' }).catch(() => {})
   }, id)
 }
 

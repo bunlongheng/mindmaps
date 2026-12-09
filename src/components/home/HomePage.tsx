@@ -5,6 +5,7 @@ import { useDiagram, authHeaders } from '../../hooks/useDiagram'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { showToast } from '../CuteToast'
 import type { DiagramMeta, MindmapNode } from '../../types'
+import { RecoverModal } from '../modals/RecoverModal'
 import { Plus, Search, Trash2, LayoutGrid, List, Globe, Sparkles, Loader2, Tag, X, Bot, Briefcase, User, BookOpen, Zap, GraduationCap, FlaskConical, Beaker, FileInput, Presentation, type LucideIcon } from 'lucide-react'
 import { ImportModal } from '../modals/ImportModal'
 import { MindmapsLogo } from '../MindmapsLogo'
@@ -87,6 +88,7 @@ export function HomePage({ onOpen, user, onSignOut }: HomePageProps) {
   })
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [showImport, setShowImport] = useState(false)
+  const [showTrash, setShowTrash] = useState(false)
   const [viewMode, setViewMode] = useState<'list' | 'grid'>(
     () => (localStorage.getItem('mindmaps:viewMode') === 'grid' ? 'grid' : 'list'),
   )
@@ -281,6 +283,7 @@ export function HomePage({ onOpen, user, onSignOut }: HomePageProps) {
   return (
     <div style={{ minHeight: '100vh', background: BG, fontFamily: 'Inter, system-ui, sans-serif' }}>
       {showImport && <ImportModal onClose={() => setShowImport(false)} />}
+      {showTrash && <RecoverModal mode="trash" onClose={() => setShowTrash(false)} />}
 
       {/* AI thinking canvas overlay */}
       {aiLoading && <AIThinkingOverlay />}
@@ -337,6 +340,7 @@ export function HomePage({ onOpen, user, onSignOut }: HomePageProps) {
         {(user || avatarUrl || displayName) && (
           <div ref={menuRef} style={{ position: 'relative' }}>
             <button
+              aria-label="Account menu"
               onClick={() => setShowUserMenu(p => !p)}
               style={{
                 width: 34, height: 34, borderRadius: '50%', overflow: 'hidden',
@@ -388,6 +392,20 @@ export function HomePage({ onOpen, user, onSignOut }: HomePageProps) {
                   onMouseLeave={e => (e.currentTarget.style.background = 'none')}
                 >
                   <FileInput size={14} color="#64748b" /> Import formats
+                </button>
+                <button
+                  onClick={() => { setShowUserMenu(false); setShowTrash(true) }}
+                  style={{
+                    width: '100%', padding: '10px 14px', textAlign: 'left',
+                    background: 'none', border: 'none', cursor: 'pointer',
+                    fontSize: 13, color: TEXT_PRIMARY, fontFamily: 'inherit', fontWeight: 500,
+                    display: 'flex', alignItems: 'center', gap: 8,
+                    borderBottom: `1px solid ${BORDER}`,
+                  }}
+                  onMouseEnter={e => (e.currentTarget.style.background = '#f8fafc')}
+                  onMouseLeave={e => (e.currentTarget.style.background = 'none')}
+                >
+                  <Trash2 size={14} color="#64748b" /> Trash
                 </button>
                 <button
                   onClick={() => { setShowUserMenu(false); onSignOut?.() }}
@@ -735,7 +753,7 @@ export function HomePage({ onOpen, user, onSignOut }: HomePageProps) {
           }} onClick={e => e.stopPropagation()}>
             <h3 id="delete-confirm-title" style={{ fontSize: 15, fontWeight: 700, color: '#1e293b', marginBottom: 8 }}>Delete map?</h3>
             <p style={{ fontSize: 13, color: '#64748b', marginBottom: 20 }}>
-              "<strong>{deleteTarget.name}</strong>" will be permanently deleted.
+              "<strong>{deleteTarget.name}</strong>" moves to the Trash for 30 days.
             </p>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <button onClick={() => setDeleteTarget(null)} style={{

@@ -18,7 +18,7 @@ type LockRow = MindmapRow & { id: string; name: string | null; sharing_enabled: 
 async function load(id: string): Promise<LockRow | null> {
   if (!UUID_RE.test(id)) return null
   try {
-    const r = await pool.query('SELECT id, name, type, line_style, theme_id, nodes, sharing_enabled, passcode_hash FROM mindmaps WHERE id=$1', [id])
+    const r = await pool.query('SELECT id, name, type, line_style, theme_id, nodes, sharing_enabled, passcode_hash FROM mindmaps WHERE id=$1 AND deleted_at IS NULL', [id])
     return (r.rows[0] as LockRow | undefined) ?? null
   } catch { return null }
 }

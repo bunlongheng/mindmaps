@@ -6,7 +6,8 @@ import { useIsMobile } from '../../hooks/useIsMobile'
 import { getTheme, THEMES } from '../../lib/themes'
 import { L1_PALETTE, isDarkBg } from '../../lib/color'
 import type { Theme } from '../../lib/themes'
-import { X, AlignLeft, AlignCenter, AlignRight, Copy, Check, FileDown, Trash2, Sparkles, Code2, Square, Squircle, Circle, Tag, Undo2, Redo2 } from 'lucide-react'
+import { X, AlignLeft, AlignCenter, AlignRight, Copy, Check, FileDown, Trash2, Sparkles, Code2, Square, Squircle, Circle, Tag, Undo2, Redo2, History } from 'lucide-react'
+import { RecoverModal } from '../modals/RecoverModal'
 import { getLucideIcon } from '../canvas/NodeIcon'
 import { showToast, dismissToast } from '../CuteToast'
 import { buildTagColorMap, tagColor } from '../../lib/tagColors'
@@ -158,6 +159,7 @@ export function SidePanel({ nodeId, onClose, onDelete, onUpdateTags }: SidePanel
   const [copied, setCopied] = useState(false)
   const [copiedSvg, setCopiedSvg] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
   const node = nodeId ? (activeMindmap?.nodes.find(n => n.id === nodeId) ?? null) : null
   const [title, setTitle] = useState(node?.title ?? '')
   const [url, setUrl] = useState(node?.url ?? '')
@@ -871,6 +873,17 @@ export function SidePanel({ nodeId, onClose, onDelete, onUpdateTags }: SidePanel
                 onMouseLeave={e => (e.currentTarget.style.background = '#fff')}>
                 <FileDown size={13} /> Export PDF
               </button>
+              <button onClick={() => setShowHistory(true)} title="Version history" style={{
+                padding: '9px 12px', borderRadius: 8,
+                border: '1px solid #e0e2e7', background: '#fff',
+                cursor: 'pointer', fontSize: 12, fontWeight: 500,
+                color: '#374151', fontFamily: 'inherit',
+                display: 'flex', alignItems: 'center', gap: 6,
+              }}
+                onMouseEnter={e => (e.currentTarget.style.background = '#f3f4f6')}
+                onMouseLeave={e => (e.currentTarget.style.background = '#fff')}>
+                <History size={13} /> History
+              </button>
               <button onClick={() => setShowDeleteConfirm(true)} title="Delete map" style={{
                 padding: '9px 12px', borderRadius: 8,
                 border: '1px solid #fecaca', background: '#fff',
@@ -885,6 +898,8 @@ export function SidePanel({ nodeId, onClose, onDelete, onUpdateTags }: SidePanel
             </div>
           </SBlock>
 
+          {showHistory && activeMindmap && <RecoverModal mode="history" mapId={activeMindmap.id} onClose={() => setShowHistory(false)} />}
+
           {/* Delete confirmation modal */}
           {showDeleteConfirm && (
             <div style={{
@@ -897,7 +912,7 @@ export function SidePanel({ nodeId, onClose, onDelete, onUpdateTags }: SidePanel
               }} onClick={e => e.stopPropagation()}>
                 <h3 style={{ fontSize: 15, fontWeight: 700, color: '#1e293b', marginBottom: 8 }}>Delete map?</h3>
                 <p style={{ fontSize: 13, color: '#64748b', marginBottom: 20 }}>
-                  "<strong>{activeMindmap?.name}</strong>" will be permanently deleted.
+                  "<strong>{activeMindmap?.name}</strong>" moves to the Trash for 30 days.
                 </p>
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                   <button onClick={() => setShowDeleteConfirm(false)} style={{

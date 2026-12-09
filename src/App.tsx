@@ -592,7 +592,7 @@ export default function App() {
           }} onClick={e => e.stopPropagation()}>
             <h3 style={{ fontSize: 15, fontWeight: 700, color: '#1e293b', marginBottom: 8 }}>Delete map?</h3>
             <p style={{ fontSize: 13, color: '#64748b', marginBottom: 20 }}>
-              "<strong>{activeMindmap?.name}</strong>" will be permanently deleted.
+              "<strong>{activeMindmap?.name}</strong>" moves to the Trash for 30 days.
             </p>
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
               <button onClick={() => setShowDeleteConfirm(false)} style={{
