@@ -153,6 +153,25 @@ test.describe('Whiteboard keys (desktop)', () => {
       'Untitled(Main Topic 1,Main Topic 3,Main Topic 4(Main Topic 2),Main Topic 5)')
   })
 
+  test('the text being typed lines up with the text shown', async ({ page }) => {
+    await select(page, 'Main Topic 2')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('Child')
+    await page.keyboard.press('Enter')
+    for (const t of ['Main Topic 2', 'Child']) {
+      const shown = (await page.locator('[data-node-id]', { hasText: t }).last().locator('text').first().boundingBox())!
+      await select(page, t)
+      await page.keyboard.press('F2')
+      await expect(editor(page)).toBeFocused()
+      const typedX = await editor(page).evaluate(el => {
+        const r = el.getBoundingClientRect(), pad = parseFloat(getComputedStyle(el).paddingLeft)
+        return r.left + pad * (r.width / (el as HTMLElement).offsetWidth)
+      })
+      expect(Math.abs(typedX - shown.x), t).toBeLessThan(3)
+      await page.keyboard.press('Escape')
+    }
+  })
+
   test('renaming the root sticks, also after a reload', async ({ page }) => {
     const url = page.url()
     const r = (await getNodeBox(page, 'Untitled'))!

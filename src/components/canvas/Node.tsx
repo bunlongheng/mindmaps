@@ -487,7 +487,8 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
   const hasBadge = (hasEmoji || hasIcon) && !isRoot && !isRadial && !drawCircle
   // On a mind map the badge leads from the root: a left-side topic carries it on its right edge.
   const badgeRight = diagramType === 'mindmap' && !isRoot && !!rootCenter && node.x + displayW / 2 < rootCenter.x
-  const editX = isRoot ? cx - r * 0.75 : hasBadge ? (badgeRight ? 2 : node.height) : (align === 'left' ? 8 : 2)
+  // Left text: the input's 4px padding puts the caret where the shown text starts (padX)
+  const editX = isRoot ? cx - r * 0.75 : hasBadge ? (badgeRight ? 2 : node.height) : (align === 'left' ? Math.max(2, padX - 4) : 2)
   const editW = isRoot ? r * 1.5 : hasBadge ? displayW - node.height - 4 : displayW - editX - 2
   // The editor shows the raw title (markdown links included), which can be far longer
   // than the drawn label, so let the field grow past the box instead of clipping it.
