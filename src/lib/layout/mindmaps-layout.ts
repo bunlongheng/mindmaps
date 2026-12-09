@@ -9,7 +9,27 @@ export const V_GAP = 8
 // Between 2 siblings when either carries a subtree, so 1 group's children never butt up
 // against the next group's (Repo Template under AI right on Vaibhav under Testing)
 export const GROUP_GAP = 26
-const hasKids = (id: string, nodes: MindmapNode[]) => nodes.some(n => n.parentId === id)
+// Each layout run asks for a node's children thousands of times; scanning the whole array
+// each time made big maps quadratic. Index them once per nodes array (never mutated here).
+type Index = { byId: Map<string, MindmapNode>; kids: Map<string, MindmapNode[]>; heights: Map<string, number> }
+const indexes = new WeakMap<MindmapNode[], Index>()
+function index(nodes: MindmapNode[]): Index {
+  let ix = indexes.get(nodes)
+  if (!ix) {
+    ix = { byId: new Map(), kids: new Map(), heights: new Map() }
+    for (const n of nodes) {
+      ix.byId.set(n.id, n)
+      if (n.parentId) {
+        const list = ix.kids.get(n.parentId)
+        if (list) list.push(n); else ix.kids.set(n.parentId, [n])
+      }
+    }
+    indexes.set(nodes, ix)
+  }
+  return ix
+}
+const kidsOf = (id: string, nodes: MindmapNode[]) => index(nodes).kids.get(id) ?? []
+const hasKids = (id: string, nodes: MindmapNode[]) => kidsOf(id, nodes).length > 0
 export function gapAfter(sibs: MindmapNode[], i: number, nodes: MindmapNode[]) {
   return hasKids(sibs[i].id, nodes) || hasKids(sibs[i + 1].id, nodes) ? GROUP_GAP : V_GAP
 }
@@ -61,7 +81,7 @@ const WRAP_COL_GAP = 28
 /** The leaf grid a node's children wrap into, or null when they stay in 1 column. */
 function leafGrid(children: MindmapNode[], childDepth: number, nodes: MindmapNode[], cols: number) {
   if (cols < 2 || children.length <= WRAP_MIN_LEAVES) return null
-  if (children.some(c => nodes.some(n => n.parentId === c.id))) return null
+  if (children.some(c => hasKids(c.id, nodes))) return null
   const h = Math.max(...children.map(c => nodeSize(c, childDepth).h))
   const pitch = h + V_GAP
   const rows = Math.ceil(children.length / 2)
@@ -70,15 +90,22 @@ function leafGrid(children: MindmapNode[], childDepth: number, nodes: MindmapNod
 }
 
 export function subtreeH(nodeId: string, depth: number, nodes: MindmapNode[], cols = 1): number {
-  const node = nodes.find(n => n.id === nodeId)
-  const children = nodes.filter(n => n.parentId === nodeId)
+  const ix = index(nodes)
+  const key = `${nodeId}|${depth}|${cols}`
+  const cached = ix.heights.get(key)
+  if (cached !== undefined) return cached
+  const node = ix.byId.get(nodeId)
+  const children = kidsOf(nodeId, nodes)
   const fallbackH = nodeHeight(depth)
   const h = node ? nodeSize(node, depth).h : fallbackH
-  if (children.length === 0) return h
-  const childDepth = depth + 1
-  const grid = leafGrid(children, childDepth, nodes, cols)
-  if (grid) return Math.max(h, grid.totalH)
-  return Math.max(h, stackH(children, childDepth, nodes, cols))
+  let out = h
+  if (children.length) {
+    const childDepth = depth + 1
+    const grid = leafGrid(children, childDepth, nodes, cols)
+    out = Math.max(h, grid ? grid.totalH : stackH(children, childDepth, nodes, cols))
+  }
+  ix.heights.set(key, out)
+  return out
 }
 
 /**
@@ -96,7 +123,7 @@ export function place(
   goRight = true,
   cols = 1,
 ) {
-  const node = nodes.find(n => n.id === nodeId)
+  const node = index(nodes).byId.get(nodeId)
   if (!node) return
 
   const { w, h } = nodeSize(node, depth)
@@ -110,8 +137,7 @@ export function place(
     result.push(node)
   }
 
-  const children = nodes
-    .filter(n => n.parentId === nodeId)
+  const children = [...kidsOf(nodeId, nodes)]
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
   if (children.length === 0) return
 
@@ -154,8 +180,9 @@ export function computeMindmapsLayout(nodes: MindmapNode[]): MindmapNode[] {
     ? Math.max(...autoL1s.map(n => autoWidth(n, 1)))
     : nodeMinWidth(1)
   // Inject uniform width so nodeSize() picks it up via node.width > 0
+  const l1Ids = new Set(l1s.map(l => l.id))
   const nodesForLayout = nodes.map(n =>
-    (l1s.some(l => l.id === n.id) && n.widthMode !== 'manual') ? { ...n, width: l1UniformW } : n
+    (l1Ids.has(n.id) && n.widthMode !== 'manual') ? { ...n, width: l1UniformW } : n
   )
 
   const ROOT_X = 60
