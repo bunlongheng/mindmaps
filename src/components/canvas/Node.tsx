@@ -11,6 +11,7 @@ import { LABEL_TEXT, timelineSubFill, timelineSubText,
   NEON_TEXT_MUTED, NEON_TEXT_MUTED_OPACITY,
 } from '../../lib/color'
 import { shapeRx } from '../../lib/nodeShape'
+import { measureTitleWidth } from '../../lib/layout/fishbone'
 import { nodeMetrics, ICON_GAP } from '../../lib/nodeMetrics'
 import { parseLinkedTitle, sliceSegments, lineRanges, type LinkSegment } from '../../lib/links'
 import { GLOSS_LINEAR_ID, GLOSS_RADIAL_ID, glossApplies, glossOpacity } from '../../lib/gloss'
@@ -408,9 +409,10 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
   // Circles draw in a square box: force width = height so it's always round
   const circleW = (isRadial || drawCircle) ? Math.max(node.width, node.height) : null
   // While typing, a box node grows with the draft so the text never spills past its edge.
+  // Measured, not guessed per character, so wide letters (W, M) never spill past the box
+  const draftW = editing ? Math.min(1100, Math.ceil(measureTitleWidth(draft, fontSize, String(fontWeight)))) : 0
   const editGrowW = editing && circleW === null
-    ? Math.min(1100, Math.ceil(draft.length * fontSize * 0.6) + 24)
-      + ((hasEmoji || hasIcon) && !isRadial && !drawCircle ? node.height + 4 : 10)
+    ? draftW + ((hasEmoji || hasIcon) && !isRadial && !drawCircle ? node.height + 4 : padX) + padX
     : 0
   const displayW = previewW ?? (autoPillW ?? circleW ?? Math.max(node.width, editGrowW))
   // The title is stored raw (markdown and all); everything drawn and measured uses
@@ -492,7 +494,7 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
   const editW = isRoot ? r * 1.5 : hasBadge ? displayW - node.height - 4 : displayW - editX - 2
   // The editor shows the raw title (markdown links included), which can be far longer
   // than the drawn label, so let the field grow past the box instead of clipping it.
-  const rawEditW = Math.min(1100, Math.ceil(draft.length * fontSize * 0.6) + 24)
+  const rawEditW = draftW + 16
   const editWFit = editing ? Math.max(editW, rawEditW) : editW
 
   return (

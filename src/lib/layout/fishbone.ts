@@ -50,7 +50,7 @@ export function fontWeightFor(depth: number, bold: boolean): string {
  * Falls back to the old per-char estimate when no canvas 2d context is available
  * (e.g. jsdom in tests), so this never throws.
  */
-function measureTitleWidth(title: string, fontSize: number, fontWeight: string): number {
+export function measureTitleWidth(title: string, fontSize: number, fontWeight: string): number {
   const key = `${fontWeight}|${fontSize}|${title}`
   const cached = measureCache.get(key)
   if (cached !== undefined) return cached

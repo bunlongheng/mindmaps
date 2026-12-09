@@ -172,6 +172,51 @@ test.describe('Whiteboard keys (desktop)', () => {
     }
   })
 
+  test('clicking away while typing saves the text and stops typing', async ({ page }) => {
+    await select(page, 'Main Topic 2')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type('Kept as typed')
+    // Empty map area, then another node
+    await page.mouse.click(20, page.viewportSize()!.height - 20)
+    await expect(editor(page)).toHaveCount(0)
+    expect(await shape(page)).toContain('Main Topic 2(Kept as typed)')
+    await select(page, 'Kept as typed')
+    await page.keyboard.press('F2')
+    await page.keyboard.press('End')
+    await page.keyboard.type(' too')
+    const b = (await getNodeBox(page, 'Main Topic 4'))!
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2)
+    await expect(editor(page)).toHaveCount(0)
+    expect(await shape(page)).toContain('Main Topic 2(Kept as typed too)')
+  })
+
+  test('wide words fit inside the box, while typing and after', async ({ page }) => {
+    // The box's right edge vs the end of the text, for the node now being typed or shown
+    const overflow = (t: string) => page.evaluate(title => {
+      const g = Array.from(document.querySelectorAll('[data-node-id]'))
+        .find(n => (n.querySelector('input') as HTMLInputElement | null)?.value === title || n.querySelector('text')?.textContent === title)!
+      const box = Array.from(g.querySelectorAll('rect')).map(r => r.getBoundingClientRect())
+        .sort((x, y) => y.width - x.width)[0]
+      const input = g.querySelector('input')
+      let end: number
+      if (input) {
+        const c = document.createElement('canvas').getContext('2d')!
+        const cs = getComputedStyle(input)
+        c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+        const r = input.getBoundingClientRect(), k = r.width / input.offsetWidth
+        end = r.left + (parseFloat(cs.paddingLeft) + c.measureText(title).width) * k
+      } else end = g.querySelector('text')!.getBoundingClientRect().right
+      return end - box.right
+    }, t)
+    const word = 'Sought Word WWMM'
+    await select(page, 'Main Topic 2')
+    await page.keyboard.press('Tab')
+    await page.keyboard.type(word)
+    expect(await overflow(word), 'while typing').toBeLessThan(-4)
+    await page.keyboard.press('Enter')
+    expect(await overflow(word), 'after Enter').toBeLessThan(-4)
+  })
+
   test('renaming the root sticks, also after a reload', async ({ page }) => {
     const url = page.url()
     const r = (await getNodeBox(page, 'Untitled'))!
