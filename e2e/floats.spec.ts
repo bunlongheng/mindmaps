@@ -176,6 +176,18 @@ test.describe('+ menu floating items', () => {
     await expect(input).toBeFocused()
   })
 
+  test('text sits in the middle of its box, no gap below', async ({ page }) => {
+    await page.getByLabel('Toolbar Text').click()
+    const t = page.getByTestId('float-text')
+    const input = t.locator('input')
+    await input.click()
+    await input.pressSequentially('Spectater')
+    const box = (await t.locator('foreignObject').boundingBox())!
+    const field = (await input.boundingBox())!
+    const gap = (box.y + box.height) - (field.y + field.height) - (field.y - box.y)
+    expect(Math.abs(gap)).toBeLessThan(2)
+  })
+
   test('text that grows while typed moves off the topics it would cover', async ({ page }) => {
     await page.getByLabel('Toolbar Text').click()
     const t = page.getByTestId('float-text')

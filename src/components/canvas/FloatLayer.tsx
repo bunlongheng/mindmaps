@@ -147,6 +147,7 @@ export function FloatItems({ toCanvas, readOnly, nodes }: { toCanvas: ToCanvas; 
               {readOnly ? (
                 <div style={{
                   whiteSpace: 'pre-wrap', overflow: 'hidden', height: '100%',
+                  ...(isNote ? {} : { display: 'flex', alignItems: 'center' }),
                   color: isNote ? '#422006' : '#0f172a', fontSize: isNote ? 15 : SCRIBBLE_SIZE, fontWeight: 400,
                   ...(isNote ? {} : { fontFamily: SCRIBBLE_FONT, fontStyle: 'italic', lineHeight: 1.1 }),
                   lineHeight: 1.4,
@@ -173,7 +174,8 @@ export function FloatItems({ toCanvas, readOnly, nodes }: { toCanvas: ToCanvas; 
                   onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
                   onBlur={e => { setTyping(null); if (e.target.value !== f.text) update(f.id, { text: e.target.value }) }}
                   style={{
-                    width: '100%', border: 0, outline: 'none', padding: 0, background: 'transparent',
+                    // Full height so the text sits in the middle of the box
+                    width: '100%', height: '100%', border: 0, outline: 'none', padding: 0, background: 'transparent',
                     color: '#0f172a', fontSize: SCRIBBLE_SIZE, fontWeight: 400, fontFamily: SCRIBBLE_FONT, fontStyle: 'italic', lineHeight: 1.1, cursor: 'text',
                   }}
                 />
