@@ -57,7 +57,7 @@ function saveFloats(floats: MapFloat[]) {
 // save and share link carries them; drawn inside the zoomed group so they move with the map.
 export function FloatItems({ toCanvas, readOnly, nodes }: { toCanvas: ToCanvas; readOnly?: boolean; nodes: MindmapNode[] }) {
   const floats = useMindmapStore(s => s.activeMindmap?.nodes.find(n => n.parentId === null)?.floats)
-  const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; x: number; y: number } | null>(null)
+  const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; x: number; y: number; moved: boolean } | null>(null)
   const edges = summaryEdges(floats ?? [], nodes)
   const [hover, setHover] = useState<string | null>(null)
   // The text being typed, so the box grows with it instead of only after Enter
@@ -81,29 +81,48 @@ export function FloatItems({ toCanvas, readOnly, nodes }: { toCanvas: ToCanvas; 
     if (readOnly) return
     // Keep the press off the canvas so it does not pan or start a selection box
     e.stopPropagation()
-    if ((e.target as HTMLElement).closest('textarea, input, button')) return
-    e.preventDefault()
-    ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
-    const p = toCanvas(e.clientX, e.clientY)
-    setDrag({ id: f.id, dx: p.x - f.x, dy: p.y - f.y, x: f.x, y: f.y })
-  }
-  function moveDrag(e: React.PointerEvent) {
-    if (!drag) return
-    const p = toCanvas(e.clientX, e.clientY)
-    setDrag({ ...drag, x: p.x - drag.dx, y: p.y - drag.dy })
-  }
-  function endDrag() {
-    if (!drag) return
-    const f = floats?.find(v => v.id === drag.id)
-    const { w, h } = f ? floatSize(f) : { w: 0, h: 0 }
-    // Dropped on a topic: slide to the nearest free spot instead of covering it
-    update(drag.id, freeSpot(drag.x, drag.y, w, h, obstacles(nodes, floats ?? [], drag.id)))
-    setDrag(null)
+    // A double click on the text still selects a word
+    if ((e.target as HTMLElement).closest('button') || e.detail > 1) return
+    // On the text itself the press still places the caret; it only becomes a drag once it moves
+    if (!(e.target as HTMLElement).closest('textarea, input')) e.preventDefault()
+    const box = e.currentTarget as HTMLElement
+    const p0 = toCanvas(e.clientX, e.clientY)
+    const d = { id: f.id, dx: p0.x - f.x, dy: p0.y - f.y, x: f.x, y: f.y, moved: false }
+    const sx = e.clientX, sy = e.clientY
+    // Follow the pointer on the window, so a fast pull that leaves the box still drags
+    const move = (ev: PointerEvent) => {
+      if (!d.moved) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return
+        // Past 5px it is a move, even mid-typing: save the text and drop the caret
+        if (document.activeElement instanceof HTMLElement && box.contains(document.activeElement)) document.activeElement.blur()
+        window.getSelection()?.removeAllRanges()
+        d.moved = true
+      }
+      ev.preventDefault()
+      const p = toCanvas(ev.clientX, ev.clientY)
+      d.x = p.x - d.dx; d.y = p.y - d.dy
+      setDrag({ ...d })
+    }
+    const end = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', end)
+      window.removeEventListener('pointercancel', end)
+      setDrag(null)
+      if (!d.moved) return
+      const cur = rootOf()?.floats?.find(v => v.id === d.id)
+      const { w, h } = cur ? floatSize(cur) : { w: 0, h: 0 }
+      // Dropped on a topic: slide to the nearest free spot instead of covering it
+      update(d.id, freeSpot(d.x, d.y, w, h, obstacles(nodes, rootOf()?.floats ?? [], d.id)))
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', end)
+    window.addEventListener('pointercancel', end)
   }
 
   // While dragging over topics, mark them in red so the drop is not a surprise
-  const dragged = drag && floats.find(f => f.id === drag.id)
-  const blocked = dragged ? nodesUnder(drag.x, drag.y, floatSize(dragged).w, floatSize(dragged).h, obstacles(nodes, floats, dragged.id)) : []
+  const moving = drag?.moved ? drag : null
+  const dragged = moving && floats.find(f => f.id === moving.id)
+  const blocked = moving && dragged ? nodesUnder(moving.x, moving.y, floatSize(dragged).w, floatSize(dragged).h, obstacles(nodes, floats, dragged.id)) : []
 
   return (
     <g data-testid="float-layer">
@@ -117,8 +136,8 @@ export function FloatItems({ toCanvas, readOnly, nodes }: { toCanvas: ToCanvas; 
             onHover={on => setHover(h => (on ? f.id : h === f.id ? null : h))}
             onText={text => update(f.id, { text })} onNote={note => update(f.id, { note })} onBranches={branches => update(f.id, { branches })} onRemove={() => remove(f.id)} />
         )
-        const x = drag?.id === f.id ? drag.x : f.x
-        const y = drag?.id === f.id ? drag.y : f.y
+        const x = moving?.id === f.id ? moving.x : f.x
+        const y = moving?.id === f.id ? moving.y : f.y
         const isNote = f.kind === 'note'
         const { w, h } = floatSize(typing?.id === f.id ? { ...f, text: typing.text } : f)
         const showX = !readOnly && hover === f.id
@@ -128,15 +147,12 @@ export function FloatItems({ toCanvas, readOnly, nodes }: { toCanvas: ToCanvas; 
           <foreignObject x={x} y={y} width={w} height={h} style={{ overflow: 'visible' }}>
             <div
               onPointerDown={e => startDrag(e, f)}
-              onPointerMove={moveDrag}
-              onPointerUp={endDrag}
-              onPointerCancel={endDrag}
               style={{
                 width: '100%', height: '100%', boxSizing: 'border-box',
-                cursor: readOnly ? 'default' : drag?.id === f.id ? 'grabbing' : 'grab',
+                cursor: readOnly ? 'default' : moving?.id === f.id ? 'grabbing' : 'grab', touchAction: 'none',
                 fontFamily: 'Inter, system-ui, sans-serif',
                 // Blue like a selected node while it moves, a faint blue on hover so it reads as grabbable
-                outline: drag?.id === f.id ? `3px solid ${blocked.length ? '#ef4444' : '#3b82f6'}` : showX ? '2px solid rgba(59,130,246,0.45)' : 'none',
+                outline: moving?.id === f.id ? `3px solid ${blocked.length ? '#ef4444' : '#3b82f6'}` : showX ? '2px solid rgba(59,130,246,0.45)' : 'none',
                 outlineOffset: 3,
                 ...(isNote ? {
                   background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 6,
@@ -157,7 +173,6 @@ export function FloatItems({ toCanvas, readOnly, nodes }: { toCanvas: ToCanvas; 
                   key={f.text}
                   defaultValue={f.text}
                   placeholder="Write a note"
-                  onPointerDown={e => e.stopPropagation()}
                   onBlur={e => { if (e.target.value !== f.text) update(f.id, { text: e.target.value }) }}
                   style={{
                     width: '100%', height: '100%', resize: 'none', border: 0, outline: 'none', padding: 0,
@@ -169,14 +184,13 @@ export function FloatItems({ toCanvas, readOnly, nodes }: { toCanvas: ToCanvas; 
                   key={f.text}
                   defaultValue={f.text}
                   placeholder="Text"
-                  onPointerDown={e => e.stopPropagation()}
                   onChange={e => setTyping({ id: f.id, text: e.target.value })}
                   onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
                   onBlur={e => { setTyping(null); if (e.target.value !== f.text) update(f.id, { text: e.target.value }) }}
                   style={{
                     // Full height so the text sits in the middle of the box
                     width: '100%', height: '100%', border: 0, outline: 'none', padding: 0, background: 'transparent',
-                    color: '#0f172a', fontSize: SCRIBBLE_SIZE, fontWeight: 400, fontFamily: SCRIBBLE_FONT, fontStyle: 'italic', lineHeight: 1.1, cursor: 'text',
+                    color: '#0f172a', fontSize: SCRIBBLE_SIZE, fontWeight: 400, fontFamily: SCRIBBLE_FONT, fontStyle: 'italic', lineHeight: 1.4, cursor: 'text',
                   }}
                 />
               )}

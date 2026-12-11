@@ -188,6 +188,59 @@ test.describe('+ menu floating items', () => {
     expect(Math.abs(gap)).toBeLessThan(2)
   })
 
+  for (const kind of ['text', 'note'] as const) {
+    const tool = kind === 'text' ? 'Toolbar Text' : 'Toolbar Note'
+    const fieldOf = (page: import('@playwright/test').Page) =>
+      page.getByTestId(`float-${kind}`).locator(kind === 'text' ? 'input' : 'textarea')
+
+    test(`${kind}: drags from the middle of its words, even while typing, and keeps what was typed`, async ({ page }) => {
+      await page.getByLabel(tool).click()
+      // The box itself, not the hover X beside it
+      const box = page.getByTestId(`float-${kind}`).locator('foreignObject')
+      const field = fieldOf(page)
+      await field.click()
+      await page.keyboard.type('Unit test 95%')
+      await expect(field).toBeFocused()
+      // Press right on the words while the caret is still in them, then pull
+      const b = (await box.boundingBox())!
+      const f = (await field.boundingBox())!
+      const pan = await page.locator('.diagram-canvas-root svg g[transform]').first().getAttribute('transform')
+      await page.mouse.move(f.x + 30, f.y + f.height / 2)
+      await page.mouse.down()
+      await page.mouse.move(f.x + 30 + 220, f.y + f.height / 2 + 160, { steps: 10 })
+      await page.mouse.up()
+      const a = (await box.boundingBox())!
+      expect(a.x - b.x).toBeGreaterThan(150)
+      expect(a.y - b.y).toBeGreaterThan(100)
+      // The map itself did not pan, and the typed words were kept
+      expect(await page.locator('.diagram-canvas-root svg g[transform]').first().getAttribute('transform')).toBe(pan)
+      await expect(fieldOf(page)).toHaveValue(/Unit test 95%/)
+
+      // A plain click without moving still edits, and does not move the box
+      await fieldOf(page).click()
+      await expect(fieldOf(page)).toBeFocused()
+      await page.waitForTimeout(300)
+      const c = (await box.boundingBox())!
+      expect(Math.abs(c.x - a.x) + Math.abs(c.y - a.y)).toBeLessThan(2)
+    })
+  }
+
+  test('letters that hang below the line (g, p, y) are not cut off while typing', async ({ page }) => {
+    await page.getByLabel('Toolbar Text').click()
+    const t = page.getByTestId('float-text')
+    const input = t.locator('input')
+    await input.click()
+    await input.pressSequentially('gettingAccess')
+    const { line, font, field } = await input.evaluate(el => {
+      const cs = getComputedStyle(el)
+      return { line: parseFloat(cs.lineHeight), font: parseFloat(cs.fontSize), field: el.clientHeight }
+    })
+    // The input clips to its line box, so it needs room for the tail of a g below the baseline
+    expect(line).toBeGreaterThanOrEqual(font * 1.3)
+    expect(line).toBeLessThanOrEqual(field)
+    await t.screenshot({ path: test.info().outputPath('descender.png') })
+  })
+
   test('text that grows while typed moves off the topics it would cover', async ({ page }) => {
     await page.getByLabel('Toolbar Text').click()
     const t = page.getByTestId('float-text')
