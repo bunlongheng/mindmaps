@@ -6,6 +6,7 @@ import { verifyToken, bearer, secretEquals } from './_lib/auth.js'
 import { corsHeaders } from './_lib/cors.js'
 import { renderMindmapSvg } from './_lib/render-svg.js'
 import { hashPasscode, isUnlocked, sealPasscode, openPasscode } from './_lib/passcode.js'
+import { likePattern } from '../src/lib/mapSearch.js'
 
 // Where a share link lives, for the link Notify puts in the alert.
 const APP_URL = (process.env.PUBLIC_APP_URL || 'https://mindmaps-bheng.vercel.app').replace(/\/$/, '')
@@ -131,6 +132,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           [auth.sub],
         )
         return res.json(t.rows)
+      }
+      // Home search: the owner's maps with a topic title holding the text, plus up to 3 such titles
+      if (q.search?.trim()) {
+        const s = await pool.query(
+          `SELECT m.id, (array_agg(n->>'title'))[1:3] AS hits
+           FROM mindmaps m, jsonb_array_elements(CASE WHEN jsonb_typeof(m.nodes) = 'array' THEN m.nodes ELSE '[]'::jsonb END) n
+           WHERE m.user_id=$1 AND m.deleted_at IS NULL AND n->>'title' ILIKE $2
+           GROUP BY m.id, m.updated_at ORDER BY m.updated_at DESC LIMIT 50`,
+          [auth.sub, likePattern(q.search.slice(0, 200))],
+        )
+        return res.json(s.rows)
       }
       const r = await pool.query(
         'SELECT id, name, type, sharing_enabled, tags, updated_at, (passcode_hash IS NOT NULL) AS has_passcode FROM mindmaps WHERE user_id=$1 AND deleted_at IS NULL ORDER BY updated_at DESC',

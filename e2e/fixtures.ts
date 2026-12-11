@@ -29,8 +29,13 @@ export const test = base.extend<{ _consoleCheck: void; _mapCleanup: void; _seedV
     // Let the debounced autosave land first, or the delete races it and the map comes
     // back. The global teardown (e2e/global-teardown.ts) catches anything that slips.
     await page.waitForTimeout(1500).catch(() => {})
+    // Close the tabs first: closing saves once more (save on tab hide), which would
+    // bring a map back after its delete
+    const ctx = page.context()
+    for (const p of ctx.pages()) await p.close({ runBeforeUnload: true }).catch(() => {})
+    await new Promise(r => setTimeout(r, 1000))
     for (const id of createdIds) {
-      await page.request.delete(`/api/mindmaps?id=${id}&purge=1`).catch(() => {})
+      await ctx.request.delete(`/api/mindmaps?id=${id}&purge=1`).catch(() => {})
     }
   }, { auto: true }],
 

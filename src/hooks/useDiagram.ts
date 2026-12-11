@@ -411,6 +411,9 @@ async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const listVersions = (mapId: string) => getJson<MapVersion[]>(`${API_BASE}?versions=${mapId}`)
 export const listTrash = () => getJson<TrashedMap[]>(`${API_BASE}?scope=trash`)
+// The owner's maps with a topic holding the text, and up to 3 matching topic titles each
+export const searchTopics = (q: string, signal?: AbortSignal) =>
+  getJson<{ id: string; hits: string[] }[]>(`${API_BASE}?search=${encodeURIComponent(q)}`, { signal })
 export const untrashMap = (id: string) =>
   getJson(`${API_BASE}?action=untrash`, { method: 'POST', body: JSON.stringify({ id }) })
 export const purgeMap = (id: string) => getJson(`${API_BASE}?id=${id}&purge=1`, { method: 'DELETE' })

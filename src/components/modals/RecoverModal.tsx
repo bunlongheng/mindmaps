@@ -34,7 +34,7 @@ export function RecoverModal({ mode, mapId, onClose }: { mode: 'history' | 'tras
         onClose()
       } else {
         await untrashMap(r.id)
-        window.location.href = `/?map=${r.id}`
+        window.location.assign(`/?map=${r.id}`)
       }
     } catch { showToast('Restore failed, try again', { color: '#ef4444' }) }
     setBusy(null)

@@ -17,7 +17,7 @@ export default async function globalTeardown() {
     // 30s of slack in case a save was still in flight when the stamp was written.
     const cutoff = startedAt - 30_000
     const stale = maps.filter(m => TEST_MAP_NAMES.test(m.name) && Date.parse(m.updated_at) >= cutoff)
-    for (const m of stale) await api.delete(`/api/mindmaps?id=${m.id}`).catch(() => {})
+    for (const m of stale) await api.delete(`/api/mindmaps?id=${m.id}&purge=1`).catch(() => {})
     if (stale.length) console.log(`[e2e teardown] removed ${stale.length} test map(s)`)
   } finally {
     await api.dispose()

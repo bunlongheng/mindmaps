@@ -126,11 +126,9 @@ test.describe('Editor chrome — App.tsx', () => {
 
   test('Delete map confirm Delete removes the map and returns to the home grid', async ({ page }) => {
     await createMap(page)
-    // Capture the map name from the root node so we can assert it's gone from the grid
-    const mapName = await page.evaluate(() => {
-      const root = document.querySelector('.diagram-canvas-root svg text')
-      return root?.textContent ?? null
-    })
+    // By id, since other tests running at once make maps with the same default names
+    await page.waitForURL(/[?&]map=/)
+    const mapId = new URL(page.url()).searchParams.get('map')!
     await page.click('[title="Format"]')
     await page.getByRole('button', { name: 'Share', exact: true }).click()
     await page.locator('[title="Delete map"]').click()
@@ -141,10 +139,8 @@ test.describe('Editor chrome — App.tsx', () => {
     // Returns to home grid
     await expect(page.locator('.home-grid')).toBeVisible({ timeout: 10_000 })
     await expect(page.locator('.diagram-canvas-root')).toHaveCount(0)
-    // The deleted map name no longer appears as a card title
-    if (mapName) {
-      await expect(page.locator('.home-grid').getByText(mapName, { exact: true })).toHaveCount(0)
-    }
+    // The deleted map's card is gone from the grid
+    await expect(page.locator(`[data-map-id="${mapId}"]`)).toHaveCount(0)
   })
 
   test('clicking the modal backdrop dismisses the delete confirm (keeps map)', async ({ page }) => {

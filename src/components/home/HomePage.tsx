@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useMindmapStore } from '../../store/mindmapStore'
-import { useDiagram, authHeaders } from '../../hooks/useDiagram'
+import { useDiagram, authHeaders, searchTopics } from '../../hooks/useDiagram'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { showToast } from '../CuteToast'
 import type { DiagramMeta, MindmapNode } from '../../types'
@@ -16,6 +16,7 @@ import { hexToRgb, l1PaletteColor, applyDepthBackground } from '../../lib/color'
 import { AIThinkingOverlay } from '../AIThinkingOverlay'
 import { buildTagColorMap, tagColor, type TagColor } from '../../lib/tagColors'
 import { DEMO_TAG, isDemo } from '../../lib/demo'
+import { filterBySearch } from '../../lib/mapSearch'
 
 const PRESET_TAGS = ['AI', 'Work', 'Personal', 'Research']
 
@@ -48,6 +49,24 @@ export function HomePage({ onOpen, user, onSignOut }: HomePageProps) {
     return buildTagColorMap(allTags)
   }, [diagrams])
   const [search, setSearch] = useState('')
+  // Map id -> first topic title holding the search text, found server-side across every map
+  // Kept with the query it answers, so hits for an older query never show
+  const [topicResult, setTopicResult] = useState<{ q: string; hits: Map<string, string> }>({ q: '', hits: new Map() })
+  useEffect(() => {
+    const q = search.trim()
+    if (!q || !user) return
+    const ctrl = new AbortController()
+    const t = setTimeout(() => {
+      searchTopics(q, ctrl.signal)
+        .then(rows => setTopicResult({ q, hits: new Map(rows.map(r => [r.id, r.hits[0] ?? ''])) }))
+        .catch(() => { /* name matches still show */ })
+    }, 250)
+    return () => { clearTimeout(t); ctrl.abort() }
+  }, [search, user])
+  const topicHits = useMemo(
+    () => (topicResult.q === search.trim() ? topicResult.hits : new Map<string, string>()),
+    [topicResult, search],
+  )
   const [showCreate, setShowCreate] = useState(false)
   const [aiPrompt, setAiPrompt] = useState('')
   const [aiLoading, setAiLoading] = useState(false)
@@ -172,12 +191,16 @@ export function HomePage({ onOpen, user, onSignOut }: HomePageProps) {
   // `demo` never gets a pill: the tab already is that filter.
   const barTags = allTags.filter(t => usedTags.has(t) && t !== DEMO_TAG)
 
-  // Maps matching the search box only (ignoring the active tag). Pill counts bind
-  // to this set so each count reflects what the current search would surface.
+  // Maps matching the search box only (ignoring the active tag), by name or by a
+  // topic inside. Pill counts bind to this set so each count reflects what the
+  // current search would surface.
   const searchFiltered = useMemo(
-    () => scoped.filter(d => d.name.toLowerCase().includes(search.toLowerCase())),
-    [scoped, search],
+    () => filterBySearch(scoped, search, topicHits),
+    [scoped, search, topicHits],
   )
+  // Topic snippet under a card's name, only for maps the name alone did not match
+  const snippetFor = (d: DiagramMeta) =>
+    search.trim() && !d.name.toLowerCase().includes(search.trim().toLowerCase()) ? topicHits.get(d.id) : undefined
 
   const filtered = searchFiltered.filter(d => {
     const tags = d.tags ?? []
@@ -571,7 +594,7 @@ export function HomePage({ onOpen, user, onSignOut }: HomePageProps) {
               <div className="home-grid">
                 {filtered.map((d, i) => (
                   <DiagramCard
-                    key={d.id} diagram={d} timeAgo={timeAgo(d.updatedAt)}
+                    key={d.id} diagram={d} timeAgo={timeAgo(d.updatedAt)} snippet={snippetFor(d)}
                     onOpen={() => onOpen(d.id)} onDelete={() => setDeleteTarget(d)}
                     isPublic={d.isPublic} tags={d.tags} tagColorMap={tagColorMap}
                     onTagEdit={() => { setTagModalId(d.id) }}
@@ -584,7 +607,7 @@ export function HomePage({ onOpen, user, onSignOut }: HomePageProps) {
               <div className="home-list">
                 {filtered.map((d, i) => (
                   <DiagramRow
-                    key={d.id} diagram={d} timeAgo={timeAgo(d.updatedAt)}
+                    key={d.id} diagram={d} timeAgo={timeAgo(d.updatedAt)} snippet={snippetFor(d)}
                     onOpen={() => onOpen(d.id)} onDelete={() => setDeleteTarget(d)}
                     isPublic={d.isPublic} tags={d.tags} tagColorMap={tagColorMap}
                     onTagEdit={() => { setTagModalId(d.id) }}
@@ -1186,8 +1209,8 @@ export function DiagramMinimap({ id, name, type, updatedAt, eager }: { id: strin
 
 // ── DiagramCard ────────────────────────────────────────────────────────────
 
-function DiagramCard({ diagram, timeAgo, onOpen, onDelete, isPublic, onTagEdit, eager }: {
-  diagram: DiagramMeta; timeAgo: string; onOpen: () => void; onDelete: () => void
+function DiagramCard({ diagram, timeAgo, onOpen, onDelete, isPublic, onTagEdit, eager, snippet }: {
+  diagram: DiagramMeta; timeAgo: string; onOpen: () => void; onDelete: () => void; snippet?: string
   isPublic?: boolean; tags?: string[]
   tagColorMap: Map<string, TagColor>; onTagEdit: () => void
   hideTag?: string | null; eager: boolean
@@ -1233,6 +1256,7 @@ function DiagramCard({ diagram, timeAgo, onOpen, onDelete, isPublic, onTagEdit, 
           <CachedNodeCount id={diagram.id} />
           <div style={{ fontSize: 10, color: '#94a3b8', flexShrink: 0 }}>{timeAgo}</div>
         </div>
+        {snippet && <SearchSnippet text={snippet} />}
       </div>
 
       {/* Thumbnail */}
@@ -1255,10 +1279,19 @@ function DiagramCard({ diagram, timeAgo, onOpen, onDelete, isPublic, onTagEdit, 
   )
 }
 
+// The topic that made a map match the search, under its name
+function SearchSnippet({ text }: { text: string }) {
+  return (
+    <div data-testid="search-snippet" style={{ marginTop: 3, fontSize: 11, color: '#6366f1', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+      <Search size={10} style={{ verticalAlign: -1, marginRight: 4 }} />{text}
+    </div>
+  )
+}
+
 // ── DiagramRow (list view) ───────────────────────────────────────────────────
 
-function DiagramRow({ diagram, timeAgo, onOpen, onDelete, isPublic, onTagEdit, eager }: {
-  diagram: DiagramMeta; timeAgo: string; onOpen: () => void; onDelete: () => void
+function DiagramRow({ diagram, timeAgo, onOpen, onDelete, isPublic, onTagEdit, eager, snippet }: {
+  diagram: DiagramMeta; timeAgo: string; onOpen: () => void; onDelete: () => void; snippet?: string
   isPublic?: boolean; tags?: string[]
   tagColorMap: Map<string, TagColor>; onTagEdit: () => void
   hideTag?: string | null; eager: boolean
@@ -1299,6 +1332,7 @@ function DiagramRow({ diagram, timeAgo, onOpen, onDelete, isPublic, onTagEdit, e
           <span style={{ fontSize: 13, fontWeight: 600, color: '#334155', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{diagram.name}</span>
           {isPublic && <Globe size={11} color="#6366f1" style={{ flexShrink: 0 }} />}
         </div>
+        {snippet && <SearchSnippet text={snippet} />}
       </div>
 
       {/* Date */}
