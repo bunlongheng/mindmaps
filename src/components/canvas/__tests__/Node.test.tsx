@@ -196,7 +196,7 @@ describe('Node — rendering by depth / type', () => {
 
     const rounded = makeNode({ id: 'sd', shape: 'rounded' })
     loadStore([makeRoot(), rounded])
-    expect(boxRx(renderNode(rounded).container)).toBe('3')
+    expect(boxRx(renderNode(rounded).container)).toBe('10')
     cleanup()
 
     const pill = makeNode({ id: 'sp', shape: 'pill', height: 40 })

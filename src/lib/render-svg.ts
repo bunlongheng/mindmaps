@@ -400,7 +400,8 @@ function renderNode(node: MindmapNode, type: DiagramType, paletteColor: string |
   // Honeycomb: every node (root included) is a pointy-top hexagon, node.shape ignored.
   const isHex = type === 'honeycomb'
   const col = (isRoot ? null : paletteColor) ?? node.color
-  const rx = isRoot ? 4 : 3
+  // Soft corners by default, same as the canvas (Node.tsx)
+  const rx = isRoot ? 4 : Math.min(10, node.height / 2)
   // An explicit per-node shape overrides the diagram's own default geometry, exactly
   // as it does on the canvas (Node.tsx), so a card preview matches the opened map.
   const nodeShape = isRoot ? undefined : node.shape

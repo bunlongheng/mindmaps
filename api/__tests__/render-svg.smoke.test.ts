@@ -72,13 +72,13 @@ describe('renderMindmapSvg smoke', () => {
     }
     const radii = (svg: string) => [...svg.matchAll(/rx="([\d.]+)"/g)].map(m => Number(m[1]))
 
-    // rect squares every non-root corner; the default radius 3 is gone
-    expect(radii(shaped('rect'))).not.toContain(3)
-    // rounded is today's look, radius 3
-    expect(radii(shaped('rounded'))).toContain(3)
-    // pill fully rounds the ends: radius is half the box height, never 3
+    // rect squares every non-root corner; the default radius 10 is gone
+    expect(radii(shaped('rect'))).not.toContain(10)
+    // rounded is today's look, radius 10
+    expect(radii(shaped('rounded'))).toContain(10)
+    // pill fully rounds the ends: radius is half the box height, never 10
     const pillRadii = radii(shaped('pill'))
-    expect(pillRadii).not.toContain(3)
+    expect(pillRadii).not.toContain(10)
     expect(pillRadii.some(v => v >= 15)).toBe(true)
     // circle draws real <circle> elements, wide enough for the label
     const circleSvg = shaped('circle')

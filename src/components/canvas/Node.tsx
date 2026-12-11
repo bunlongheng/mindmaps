@@ -133,7 +133,8 @@ function NodeImpl({ node, isSelected, soloSelected = false, onSelect, onDragEnd,
   const paletteBase = isRoot ? null : paletteColor
   const col = paletteBase ?? (node.color.startsWith('#') ? vivify(node.color) : node.color)
   const showDecor = nodeCount <= DECOR_MAX_NODES && !prefersReducedMotion
-  const rx = isRoot ? 4 : 3
+  // Soft corners by default, so every topic matches the curvy root
+  const rx = isRoot ? 4 : Math.min(10, node.height / 2)
   // A node added by Tab or Enter mounts already open for typing, so no key press can slip in first
   const [editing, setEditing] = useState(() => !readOnly && useMindmapStore.getState().editRequest?.id === node.id)
   const [draft, setDraft] = useState(() => editing ? node.title : '')
